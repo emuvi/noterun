@@ -9,6 +9,8 @@ Noterun is a collection of Python utility scripts designed to automate common fi
 - **`!-RUN - RENAME_FILES.py`**: Standardizes file names by parsing and prefixing them with their creation or modification dates.
 - **`!-RUN - SPLIT_LARGE_MEDIA.py`**: Automatically splits large media files that exceed a specific size (default: 180MB) into smaller chunks.
 - **`!-RUN-CONVERT_XLS_TO_PDF.py`**: Converts spreadsheets and CSV files to PDF. CSV rows with extra fields are retained in additional columns, and missing fields are left empty; recovery is reported in the log.
+- **`!-RUN-CONVERT_PDF_TO_TXT.py`**: Extracts text from PDF files and saves each as a UTF-8 `.txt` file, skipping files whose `.txt` target already exists.
+- **`!-RUN-CONVERT_PDF_TO_TXT_SUBS.py`**: Recursively extracts text from PDF files in the current directory and all subfolders into UTF-8 `.txt` files, skipping files whose `.txt` target already exists.
 
 ## Prerequisites
 
