@@ -2,6 +2,9 @@ import os
 import sys
 import time
 import warnings
+import csv
+import io
+import itertools
 from datetime import datetime
 import traceback
 
@@ -99,10 +102,11 @@ def get_col_widths(df):
     print_log("🔹", "STEP", "get_col_widths", f"Starting with df of shape {df.shape}")
     widths = []
     try:
-        for col in df.columns:
+        for i, col in enumerate(df.columns):
             max_len = len(str(col))
-            if not df[col].empty:
-                col_max_len = df[col].apply(lambda x: len(str(x))).max()
+            column = df.iloc[:, i]
+            if not column.empty:
+                col_max_len = column.apply(lambda x: len(str(x))).max()
                 max_len = max(max_len, col_max_len)
             widths.append(max_len * BASE_CHAR_WIDTH_MM + CELL_MARGIN_MM)
         print_log("✅", "SUCCESS", "get_col_widths", "Completed calculating widths")
@@ -276,14 +280,56 @@ def write_sheet_to_pdf(pdf, file_name, sheet_name, df, font_name):
         print_log("🔴", "ERROR", "write_sheet_to_pdf", f"Failed to write sheet {sheet_name}: {e}. Fix by checking DataFrame content and FPDF capabilities.")
         raise
 
+def read_irregular_csv(file_path, encoding):
+    """Read CSV records of varying lengths without dropping fields."""
+    with open(file_path, encoding=encoding, newline="") as source:
+        first_line = next((line for line in source if line.strip()), None)
+        if first_line is None:
+            raise pd.errors.EmptyDataError("No columns to parse from file")
+        dialect = csv.Sniffer().sniff(first_line)
+        rows = [row for row in csv.reader(itertools.chain([first_line], source), dialect, strict=True) if row]
+
+    header = rows[0]
+    original_width = len(header)
+    max_width = max(map(len, rows))
+    existing_names = set(header)
+    extra_number = 1
+    while len(header) < max_width:
+        name = f"Extra column {extra_number}"
+        extra_number += 1
+        if name not in existing_names:
+            header.append(name)
+            existing_names.add(name)
+
+    normalized = io.StringIO(newline="")
+    writer = csv.writer(normalized)
+    for row in rows:
+        writer.writerow(row + [""] * (max_width - len(row)))
+    normalized.seek(0)
+    df = pd.read_csv(normalized)
+    print_log("⚠️", "LOG", "read_irregular_csv",
+              f"Recovered {os.path.basename(file_path)} with {max_width - original_width} extra column(s); "
+              "rows with missing fields were padded.")
+    return df
+
+
 def read_tabular_file(file_path):
     """Reads a CSV table or all sheets from a spreadsheet using fallback engines."""
     ext = os.path.splitext(file_path)[1].lower()
     if ext == ".csv":
-        try:
-            df = pd.read_csv(file_path, sep=None, engine="python", encoding="utf-8-sig")
-        except UnicodeDecodeError:
-            df = pd.read_csv(file_path, sep=None, engine="python", encoding="cp1252")
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                try:
+                    df = pd.read_csv(file_path, sep=None, engine="python", encoding=encoding)
+                except pd.errors.ParserError:
+                    df = read_irregular_csv(file_path, encoding)
+                else:
+                    if not isinstance(df.index, pd.RangeIndex):
+                        df = read_irregular_csv(file_path, encoding)
+                break
+            except UnicodeDecodeError:
+                if encoding == "cp1252":
+                    raise
         return {os.path.splitext(os.path.basename(file_path))[0]: df}
 
     engines = [None]
