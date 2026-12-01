@@ -12,8 +12,8 @@ def print_error(message: str) -> None:
 
 if __name__ == "__main__":
     try:
-        script_path = Path(__file__).with_name("!-RUN-MAKE_PDF_OF_HTML.py")
-        namespace = runpy.run_path(str(script_path), run_name="make_pdf_of_html")
+        script_path = Path(__file__).with_name("!-RUN-CONVERT_HTM_TO_PDF.py")
+        namespace = runpy.run_path(str(script_path), run_name="convert_htm_to_pdf")
         sys.exit(namespace["main"](force_overwrite=True))
     except KeyboardInterrupt:
         print("\n[*] Process interrupted by user.")
