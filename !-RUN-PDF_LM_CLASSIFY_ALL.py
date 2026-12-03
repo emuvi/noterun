@@ -236,6 +236,150 @@ def get_classify_prompt(parent_dir: str, current_dir: str) -> str:
 
 # --- PDF Processing Functions ---
 
+DEFAULT_PDF_LM_WORDS_SIZE: int = 48000
+
+
+def get_words_limit() -> int:
+    """Reads target word count from PDF_LM_WORDS_SIZE env var (default: 48000)."""
+    raw = os.environ.get("PDF_LM_WORDS_SIZE", "").strip()
+    if not raw:
+        return DEFAULT_PDF_LM_WORDS_SIZE
+    cleaned = re.sub(r"[._,\s]", "", raw) if re.fullmatch(r"\d{1,3}(?:[._,\s]\d{3})+", raw) else raw.replace("_", "")
+    try:
+        value = int(cleaned)
+        if value > 0:
+            return value
+    except ValueError:
+        pass
+    return DEFAULT_PDF_LM_WORDS_SIZE
+
+
+def _slice_words_thirds(words: List[str], max_words: int) -> List[str]:
+    """Selects 1/3 from start, 1/3 from middle, and 1/3 from end when words exceed max_words."""
+    total_words = len(words)
+    if total_words <= max_words:
+        return words
+    first_count = max_words // 3
+    last_count = max_words // 3
+    mid_count = max_words - first_count - last_count
+
+    first_part = words[:first_count]
+    remaining = total_words - first_count - last_count
+    mid_start = first_count + (remaining - mid_count) // 2
+    mid_part = words[mid_start:mid_start + mid_count]
+    last_part = words[total_words - last_count:] if last_count > 0 else []
+    return first_part + mid_part + last_part
+
+
+def extract_words_from_reader(reader: pypdf.PdfReader, max_words: int) -> str:
+    """Extracts up to max_words words (1/3 start, 1/3 middle, 1/3 end) from a PDF reader."""
+    total_pages = len(reader.pages)
+    if total_pages <= 0 or max_words <= 0:
+        return ""
+
+    first_count = max_words // 3
+    last_count = max_words // 3
+    mid_count = max_words - first_count - last_count
+    print_step(
+        f"Extract PDF Text: Extracting up to {max_words} words ({first_count}/{mid_count}/{last_count}) across {total_pages} pages.")
+
+    page_words_cache: List[Optional[List[str]]] = [None] * total_pages
+
+    def _read_page_words(page_idx: int) -> List[str]:
+        cached = page_words_cache[page_idx]
+        if cached is not None:
+            return cached
+        words_list: List[str] = []
+        try:
+            extracted = reader.pages[page_idx].extract_text()
+            if extracted:
+                words_list = re.sub(r"\s+", " ", extracted).strip().split()
+        except Exception as inner_e:
+            print_error(
+                f"Extract PDF Text: Failed to extract text from page {page_idx}: {inner_e}")
+        page_words_cache[page_idx] = words_list
+        return words_list
+
+    try:
+        front_words_acc: List[str] = []
+        front_end_page = -1
+        if first_count > 0:
+            for p in range(total_pages):
+                front_words_acc.extend(_read_page_words(p))
+                front_end_page = p
+                if len(front_words_acc) >= first_count:
+                    break
+
+        if front_end_page >= total_pages - 1:
+            selected = _slice_words_thirds(front_words_acc, max_words)
+            return re.sub(r"\s+", " ", " ".join(selected)).strip()
+
+        back_pages_words: List[List[str]] = []
+        back_words_count = 0
+        back_start_page = total_pages
+        if last_count > 0:
+            for p in range(total_pages - 1, front_end_page, -1):
+                pw = _read_page_words(p)
+                back_pages_words.append(pw)
+                back_words_count += len(pw)
+                back_start_page = p
+                if back_words_count >= last_count:
+                    break
+
+        gap_left = front_end_page + 1
+        gap_right = back_start_page - 1
+
+        if gap_left > gap_right:
+            all_words = list(front_words_acc)
+            for pw in reversed(back_pages_words):
+                all_words.extend(pw)
+            selected = _slice_words_thirds(all_words, max_words)
+            return re.sub(r"\s+", " ", " ".join(selected)).strip()
+
+        mid_center = (gap_left + gap_right) // 2
+        mid_left = mid_center
+        mid_right = mid_center
+        mid_words_count = len(_read_page_words(mid_center)) if mid_count > 0 else 0
+
+        while mid_words_count < mid_count and (mid_left > gap_left or mid_right < gap_right):
+            if mid_right < gap_right:
+                mid_right += 1
+                mid_words_count += len(_read_page_words(mid_right))
+                if mid_words_count >= mid_count:
+                    break
+            if mid_left > gap_left:
+                mid_left -= 1
+                mid_words_count += len(_read_page_words(mid_left))
+
+        if mid_left == gap_left and mid_right == gap_right:
+            all_words = []
+            for p in range(total_pages):
+                pw = page_words_cache[p]
+                if pw:
+                    all_words.extend(pw)
+            selected = _slice_words_thirds(all_words, max_words)
+        else:
+            first_part = front_words_acc[:first_count]
+            mid_pool: List[str] = []
+            for p in range(mid_left, mid_right + 1):
+                pw = page_words_cache[p]
+                if pw:
+                    mid_pool.extend(pw)
+            m_start = (len(mid_pool) - mid_count) // 2
+            mid_part = mid_pool[m_start:m_start + mid_count]
+
+            back_words_acc: List[str] = []
+            for pw in reversed(back_pages_words):
+                back_words_acc.extend(pw)
+            last_part = back_words_acc[len(back_words_acc) - last_count:] if last_count > 0 else []
+            selected = first_part + mid_part + last_part
+
+        return re.sub(r"\s+", " ", " ".join(selected)).strip()
+    except Exception as e:
+        print_error(f"Extract PDF Text: Critical error during word extraction: {e}")
+        return ""
+
+
 def extract_pdf_text(file_path: str) -> str:
     """
     Extracts text content from a PDF file using pypdf.
@@ -254,31 +398,14 @@ def extract_pdf_text(file_path: str) -> str:
             total_pages = len(reader.pages)
 
             print_step(
-                f"Extract PDF Text: Found {total_pages} pages. Calculating extraction ranges...")
+                f"Extract PDF Text: Found {total_pages} pages. Calculating word extraction ranges...")
 
-            if total_pages > 33:
-                mid_start = max(0, (total_pages // 2) - 5)
-                pages_to_extract = sorted(set(
-                    list(range(min(11, total_pages))) +
-                    list(range(mid_start, min(mid_start + 11, total_pages))) +
-                    list(range(max(0, total_pages - 11), total_pages))
-                ))
-            else:
-                pages_to_extract = list(range(total_pages))
+            if total_pages > 0:
+                max_words = get_words_limit()
+                text = extract_words_from_reader(reader, max_words)
 
-            print_step(
-                f"Extract PDF Text: Extracting text from {len(pages_to_extract)} selected pages.")
-            for page_num in pages_to_extract:
-                try:
-                    page = reader.pages[page_num]
-                    extracted = page.extract_text()
-                    if extracted:
-                        text += extracted + "\n"
-                except Exception as inner_e:
-                    print_error(
-                        f"Extract PDF Text: Failed to extract text from page {page_num}: {inner_e}")
-
-        if text.strip():
+        text = re.sub(r"\s+", " ", text).strip()
+        if text:
             print_success(
                 "Extract PDF Text: Text extraction completed successfully.")
         else:
@@ -287,7 +414,7 @@ def extract_pdf_text(file_path: str) -> str:
     except Exception as e:
         print_error(f"Extract PDF Text: Error reading PDF {file_path}: {e}")
 
-    return text.strip()
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def query_model_classification(client: LMStd, pdf_text: str, prompt: str) -> str:
