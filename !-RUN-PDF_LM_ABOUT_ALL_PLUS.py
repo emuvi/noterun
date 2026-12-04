@@ -901,7 +901,7 @@ def rename_associated_files(current_dir: str, target_dir: str, old_base_name: st
 def rename_pdf_from_summary(client: LMStd, file_path: str, pdf_text: str) -> bool:
     """
     Coordinates the process of generating a summary and renaming the PDF and its associated files.
-    This PLUS version appends the summary using a '~' separator.
+    This PLUS version appends the summary using a ' - ' separator.
 
     Args:
         client (LMStd): The instantiated LM Studio API client.
@@ -943,8 +943,8 @@ def rename_pdf_from_summary(client: LMStd, file_path: str, pdf_text: str) -> boo
     target_dir = os.path.dirname(current_dir)
     old_base_name = os.path.splitext(os.path.basename(file_path))[0]
     
-    # Append the description to the original filename separated by ~
-    new_base_name = f"{old_base_name}~{summary_suffix}"
+    # Append the description to the original filename separated by ' - '
+    new_base_name = f"{old_base_name} - {summary_suffix}"
 
     log_step(func_name, "Calling get_unique_new_path")
     new_path = get_unique_new_path(target_dir, new_base_name, file_path)
@@ -1006,8 +1006,8 @@ def process_all_pdfs(client: LMStd) -> int:
             event_chain.clear()
             log_step("Cycle", f"Processing item {idx+1} of {total}: {filename}")
             
-            if "~" in filename:
-                log_step("Cycle", f"Skipping {filename} as it already contains a '~'.")
+            if " - " in filename:
+                log_step("Cycle", f"Skipping {filename} as it already contains a ' - ' separator.")
                 continue
                 
             cycle_success = 0
