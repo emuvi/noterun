@@ -134,42 +134,62 @@ def parse_date_prefix(filename: str) -> Tuple[Optional[datetime.datetime], str, 
         tuple: (parsed_datetime, remaining_filename, matched_format_string)
                Returns (None, filename, None) if parsing fails.
     """
-    english_months = (
-        "january", "february", "march", "april", "may", "june",
-        "july", "august", "september", "october", "november", "december",
+    month_names = {
+        "january": 1, "february": 2, "march": 3, "april": 4,
+        "may": 5, "june": 6, "july": 7, "august": 8,
+        "september": 9, "october": 10, "november": 11, "december": 12,
+        "janeiro": 1, "fevereiro": 2, "março": 3, "marc\u0327o": 3, "marco": 3, "abril": 4,
+        "maio": 5, "junho": 6, "julho": 7, "agosto": 8,
+        "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12,
+    }
+    named_month_patterns = (
+        (r"^([A-Za-zÀ-ÿ\u0300-\u036f]+)\s+(\d{1,2}),?\s+(\d{4})\s+(\d{2})-(\d{2})-(\d{2})", "%B %d %Y %H-%M-%S", "mdy_hms"),
+        (r"^([A-Za-zÀ-ÿ\u0300-\u036f]+)\s+(\d{1,2}),?\s+(\d{4})\s+(\d{2})-(\d{2})", "%B %d %Y %H-%M", "mdy_hm"),
+        (r"^([A-Za-zÀ-ÿ\u0300-\u036f]+)\s+(\d{1,2}),?\s+(\d{4})", "%B %d %Y", "mdy"),
+        (r"^([A-Za-zÀ-ÿ\u0300-\u036f]+)(?:\s+de)?\s+(\d{4})", "%B %Y", "my"),
+        (r"^(\d{1,2})\s+(?:de\s+)?([A-Za-zÀ-ÿ\u0300-\u036f]+)(?:\s+de)?,?\s+(\d{4})\s+(\d{2})-(\d{2})-(\d{2})", "%d %B %Y %H-%M-%S", "dmy_hms"),
+        (r"^(\d{1,2})\s+(?:de\s+)?([A-Za-zÀ-ÿ\u0300-\u036f]+)(?:\s+de)?,?\s+(\d{4})\s+(\d{2})-(\d{2})", "%d %B %Y %H-%M", "dmy_hm"),
+        (r"^(\d{1,2})\s+(?:de\s+)?([A-Za-zÀ-ÿ\u0300-\u036f]+)(?:\s+de)?,?\s+(\d{4})", "%d %B %Y", "dmy"),
     )
-    english_patterns = (
-        (r"^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\s+(\d{2})-(\d{2})-(\d{2})", "%B %d %Y %H-%M-%S"),
-        (r"^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\s+(\d{2})-(\d{2})", "%B %d %Y %H-%M"),
-        (r"^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})", "%B %d %Y"),
-        (r"^([A-Za-z]+)\s+(\d{4})", "%B %Y"),
-    )
-    for pat, eng_fmt in english_patterns:
+    for pat, named_fmt, kind in named_month_patterns:
         m = re.match(pat, filename, re.IGNORECASE)
         if not m:
             continue
-        month_name = m.group(1).casefold()
-        if month_name not in english_months:
+        month_group_idx = 2 if kind.startswith("dmy") else 1
+        month_name = m.group(month_group_idx).casefold()
+        month = month_names.get(month_name)
+        if month is None:
             continue
-        month = english_months.index(month_name) + 1
-        rest_candidate = _extract_rest_if_valid_boundary(filename, m.end(), eng_fmt)
+        rest_candidate = _extract_rest_if_valid_boundary(filename, m.end(), named_fmt)
         if rest_candidate is None:
             continue
         try:
-            if eng_fmt == "%B %d %Y %H-%M-%S":
+            if kind == "mdy_hms":
                 day, year, hour, minute, second = map(int, m.groups()[1:])
                 dt = datetime.datetime(year, month, day, hour, minute, second)
-            elif eng_fmt == "%B %d %Y %H-%M":
+            elif kind == "mdy_hm":
                 day, year, hour, minute = map(int, m.groups()[1:])
                 dt = datetime.datetime(year, month, day, hour, minute)
-            elif eng_fmt == "%B %d %Y":
+            elif kind == "mdy":
                 day, year = map(int, m.groups()[1:])
                 dt = datetime.datetime(year, month, day)
-            else:
+            elif kind == "my":
                 year = int(m.group(2))
                 dt = datetime.datetime(year, month, 1)
+            elif kind == "dmy_hms":
+                day = int(m.group(1))
+                year, hour, minute, second = map(int, m.groups()[2:])
+                dt = datetime.datetime(year, month, day, hour, minute, second)
+            elif kind == "dmy_hm":
+                day = int(m.group(1))
+                year, hour, minute = map(int, m.groups()[2:])
+                dt = datetime.datetime(year, month, day, hour, minute)
+            else:
+                day = int(m.group(1))
+                year = int(m.group(3))
+                dt = datetime.datetime(year, month, day)
             if 1900 <= dt.year <= 2100:
-                return dt, rest_candidate, eng_fmt
+                return dt, rest_candidate, named_fmt
         except ValueError:
             continue
 

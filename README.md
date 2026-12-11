@@ -33,7 +33,7 @@ Every `!-RUN-*.py` script is paired with a `!-RUN-*.bat` launcher that configure
 
 ### File Renaming & Cleanup (21)
 
-- **`!-RUN-RENAME_BY_TIME.py`** / **`!-RUN-RENAME_BY_TIME_SUBS.py`**: Standardizes filenames with a leading timestamp parsed from full or partial date prefixes (including English month names) or file modification time.
+- **`!-RUN-RENAME_BY_TIME.py`** / **`!-RUN-RENAME_BY_TIME_SUBS.py`**: Standardizes filenames with a leading timestamp parsed from full or partial date prefixes (including English and Portuguese month names) or file modification time.
 - **`!-RUN-RENAME_BY_PREFIX_TIME.py`** / **`!-RUN-RENAME_BY_PREFIX_TIME_SUBS.py`**: Prompts for a custom prefix and standardizes filenames with the prefix followed by a timestamp.
 - **`!-RUN-RENAME_BY_TIME_AND_REPLACE.py`** / **`!-RUN-RENAME_BY_TIME_AND_REPLACE_SUBS.py`**: Standardizes filenames by timestamp and applies configurable string/regex `REPLACEMENTS`.
 - **`!-RUN-RENAME_BY_INDEX.py`** / **`!-RUN-RENAME_BY_INDEX_SUBS.py`**: Prepends zero-padded sequential numeric indexes (default: 3 digits).
