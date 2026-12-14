@@ -123,7 +123,63 @@ COLON_FIELD_MARKERS = (
     "Resolution",
     "Descrição",
     "Tags",
+    "Sumarização",
+    "Sumarizacao",
+    "Sumário",
+    "Sumario",
+    "Área da equipe",
+    "Area da equipe",
+    "IU da web",
+    "IU da Web",
+    "Comentários",
+    "Comentarios",
+    "Alterações",
+    "Alteracoes",
+    "Link de Filhos",
+    "Link de Mencionado por",
+    "Data de Entrega/Atendimento",
+    "Lotação Gestor",
+    "Gestor",
+    "Código de Serviço",
+    "Sistema Principal",
+    "Código Cliente",
+    "Nome Cliente",
+    "Faturável",
+    "Justificativa para Não Faturável",
 )
+
+_SINGLE_WORD_COLON_LABELS_FOLDED = frozenset({
+    "status", "resolucao", "resolution", "tipo", "type", "solicitante",
+    "equipe", "prioridade", "priority", "responsavel", "proprietario", "owner",
+    "severidade", "severity", "id", "resumo", "sumarizacao", "sumario",
+    "summary", "criador", "creator", "estado", "state", "assinantes",
+    "subscribers", "categoria", "category", "descricao", "description", "tags",
+    "comentarios", "comments", "alteracoes", "changes", "gestor", "faturavel",
+})
+
+_MULTI_WORD_COLON_LABELS_FOLDED = frozenset({
+    "sistema de origem", "identificador de origem", "tipo da demanda",
+    "lotacao solicitante", "acesso restrito", "criado por", "created by",
+    "data de criacao", "data da solicitacao", "arquivado em",
+    "arquivado com relacao a", "filed against", "planejado para", "planned for",
+    "area da equipe", "team area", "ui da web", "iu da web", "web ui",
+    "modificado por", "modified by", "lotacao gestor", "codigo de servico",
+    "sistema principal", "codigo cliente", "nome cliente", "link de filhos",
+    "link de mencionado por", "data de entrega/atendimento",
+    "justificativa para nao faturavel",
+})
+
+_EWM_SUMMARY_LABELS_FOLDED = frozenset({
+    "sumarizacao", "sumario", "resumo", "summary",
+})
+
+_EWM_SIBLING_LABELS_FOLDED = frozenset({
+    "tipo", "type", "area da equipe", "team area", "arquivado com relacao a",
+    "filed against", "ui da web", "iu da web", "web ui", "status", "estado",
+    "state", "proprietario", "owner", "prioridade", "priority", "severidade",
+    "severity", "planejado para", "planned for", "criador", "criado por",
+    "created by",
+})
 
 SECTION_MARKERS = (
     "Origem",
@@ -182,19 +238,33 @@ _EMAIL_HEADER_LINE_RE = re.compile(
     r"|(?:Data|Date|Enviad[ao]\s+em|Sent)\s*:\s*(?:\d{2}/\d{2}/\d{4}|\w+,\s+\d{1,2}\b)"
     r"|(?:Assunto|Subject|Anexos|Attachments)\s*:"
     r"|CUIDADO\s*:\s*E-mail\s+externo"
-    r"|(?:UI\s+da\s+web|Web\s+UI)\s*:"
+    r"|(?:(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:"
     r")",
     re.IGNORECASE,
 )
 _EWM_EVENT_LINE_RE = re.compile(
-    r"^.{2,80}\b(?:mencionou\s+voc[eê]|mentioned\s+you)\b.*:$",
+    r"^(?:"
+    r".{2,80}\b(?:mencionou\s+voc[eê]|mentioned\s+you)\b"
+    r"|.{2,100}<[^>\s]+@[^>\s]+>\s+(?:alterad[oa]|criad[oa]|comentou|changed|created|modified|commented|updated)\b"
+    r"|(?:Voc[eê]\s+est[áa]\s+recebendo\s+este\s+e-?mail\s+porque|You\s+are\s+receiving\s+this\s+e-?mail\s+because)\b"
+    r")",
     re.IGNORECASE,
 )
 _EWM_EMAIL_INLINE_MARKERS_RE = re.compile(
-    r"\s+(?:Área da Equipe|Area da Equipe|Team Area|Arquivado com Relação a|Arquivado com relação a|Arquivado com Relacao a|Filed Against|Status|Estado|State|Tipo|Type|Proprietário|Owner|Prioridade|Priority|Severidade|Severity|Planejado para|Planejado Para|Planned For|Criador|Criado por|Criado Por|Modificado por|Modificado Por|Assinantes|Subscribers|UI da web|UI da Web|Web UI)\s*:"
+    r"\s+(?:"
+    r"(?i:[ÁA]rea\s+da\s+equipe|Team\s+Area|Arquivado\s+com\s+rela[çc][ãa]o\s+a|Filed\s+Against|(?:UI|IU)\s+da\s+web|Web\s+UI|Planejado\s+para|Planned\s+For|Criado\s+por|Created\s+By|Modificado\s+por|Modified\s+By|Link\s+de\s+Filhos|Link\s+de\s+Mencionado\s+por|Data\s+de\s+Entrega/Atendimento)"
+    r"|Status|STATUS|Estado|ESTADO|State|STATE|Tipo|TIPO|Type|TYPE"
+    r"|Proprietário|PROPRIETÁRIO|Owner|OWNER|Prioridade|PRIORIDADE|Priority|PRIORITY"
+    r"|Severidade|SEVERIDADE|Severity|SEVERITY|Criador|CRIADOR|Assinantes|ASSINANTES|Subscribers|SUBSCRIBERS"
+    r"|Comentários|COMENTÁRIOS|Comments|COMMENTS|Resolução|RESOLUÇÃO|Resolution|RESOLUTION"
+    r")\s*:"
 )
 _WORKITEM_FILENAME_RE = re.compile(
-    r"(?:item\s+de\s+trabalho|work\s+item)\s+(['\"‘“])\s*(\d{7})\s*[:_]\s*(.+)",
+    r"(?:item\s+de\s+trabalho|work\s+item|demanda)\s+(['\"‘“])\s*(\d{5,8})\s*[:_]\s*(.+)",
+    re.IGNORECASE,
+)
+_BRACKETED_WORKITEM_FILENAME_RE = re.compile(
+    r"\[(?:item\s+de\s+trabalho|work\s+item|demanda|defeito|tarefa|hist[óo]ria|bug|task|story|defect)\s+(\d{5,8})\]\s*(.+)",
     re.IGNORECASE,
 )
 
@@ -210,6 +280,32 @@ def get_current_time():
         str: Current time formatted as [HH:MM:SS].
     """
     return f"[{datetime.now().strftime('%H:%M:%S')}]"
+
+
+def _fold_text(text):
+    """Normalizes NFKD and strips combining diacritics for accent-insensitive checks."""
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(ch)
+    )
+
+
+def _parse_colon_field_line(line):
+    """Splits a colon-delimited field line into (label_raw, label_folded_lower, value)."""
+    if ":" not in line:
+        return None, None, None
+    raw_label, raw_value = line.split(":", 1)
+    label_clean = re.sub(r"\s+", " ", raw_label).strip()
+    if not label_clean or len(label_clean) > 60:
+        return None, None, None
+    return label_clean, _fold_text(label_clean).lower(), raw_value.strip()
+
+
+def _strip_ewm_subject_role_suffix(text, allow_copy_num=False):
+    """Strips trailing EWM single-letter role tags (e.g. [s], [c]) from email subjects."""
+    if allow_copy_num:
+        return re.sub(r"\s*\[[a-z](?:\s*,\s*[a-z])*\]\s*(?:\(\d+\)|\d+)?\s*$", "", text, flags=re.IGNORECASE)
+    return re.sub(r"\s*\[[a-z](?:\s*,\s*[a-z])*\]\s*$", "", text, flags=re.IGNORECASE)
 
 
 def _collapse_split_demand_number(text):
@@ -313,6 +409,12 @@ def _is_field_boundary_line(line):
         return True
     if _EMAIL_HEADER_LINE_RE.match(stripped):
         return True
+    label_raw, label_folded, _ = _parse_colon_field_line(stripped)
+    if label_folded:
+        if label_folded in _MULTI_WORD_COLON_LABELS_FOLDED:
+            return True
+        if label_folded in _SINGLE_WORD_COLON_LABELS_FOLDED and label_raw[0].isupper():
+            return True
     return False
 
 
@@ -366,45 +468,48 @@ def is_ewm_email_pdf(text):
         return False
 
     text_norm = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
-    text_lower = text_norm.lower()
+    text_folded = _fold_text(text_norm).lower()
 
-    if "com.ibm.team.workitem.workitem/" in text_lower:
+    if "com.ibm.team.workitem.workitem/" in text_folded:
         return True
 
-    if re.search(r"\b(?:item\s+de\s+trabalho|work\s+item)\s*['\"‘’“”]\s*\d{7}\s*[:_]", text_lower):
+    if re.search(r"\b(?:item\s+de\s+trabalho|work\s+item)\s*['\"‘’“”]\s*\d{5,8}\s*[:_]", text_folded):
+        return True
+
+    if re.search(r"\[(?:item\s+de\s+trabalho|work\s+item|demanda)\s+\d{5,8}\]", text_folded):
         return True
 
     ewm_indicators = (
         "ui da web:",
+        "iu da web:",
         "web ui:",
-        "área da equipe:",
         "area da equipe:",
         "team area:",
-        "arquivado com relação a:",
         "arquivado com relacao a:",
         "filed against:",
         "alm@serpro.gov.br",
         "alm.serpro/ccm/",
-        "gestão de demandas",
         "gestao de demandas",
         "demandas (siged)",
         "item de trabalho",
         "work item",
+        "deste item de trabalho",
+        "this work item",
     )
 
-    if re.search(r"\bid\s*:\s*\d{7}\b", text_lower):
-        has_indicator = any(ind in text_lower for ind in ewm_indicators)
-        has_attr = bool(re.search(r"\b(?:resumo|summary|tipo|type|status|estado|state)\s*:", text_lower))
+    if re.search(r"\bid\s*:\s*\d{5,8}\b", text_folded):
+        has_indicator = any(ind in text_folded for ind in ewm_indicators)
+        has_attr = bool(re.search(r"\b(?:sumarizacao|sumario|resumo|summary|tipo|type|status|estado|state)\s*:", text_folded))
         if has_indicator and has_attr:
             return True
 
-    if "alm@serpro.gov.br" in text_lower or "alm.serpro/ccm/" in text_lower:
+    if "alm@serpro.gov.br" in text_folded or "alm.serpro/ccm/" in text_folded:
         if (
-            "item de trabalho" in text_lower
-            or "work item" in text_lower
+            "item de trabalho" in text_folded
+            or "work item" in text_folded
             or (
-                re.search(r"\b(?:resumo|summary)\s*:", text_lower)
-                and re.search(r"\b(?:tipo|type)\s*:", text_lower)
+                re.search(r"\b(?:sumarizacao|sumario|resumo|summary)\s*:", text_folded)
+                and re.search(r"\b(?:tipo|type)\s*:", text_folded)
             )
         ):
             return True
@@ -459,37 +564,46 @@ def _ends_with_closing_quote_suffix(text, open_quote):
 def _find_ewm_email_summary_from_lines(lines, number):
     """
     Extrai o resumo (título) do bloco de metadados de e-mails de notificação ALM/EWM,
-    ancorando em 'Id: <numero>' ou 'UI da web: .../WorkItem/<numero>'.
+    ancorando em 'Id: <numero>' ou 'UI/IU da web: .../WorkItem/<numero>'.
     """
     print(f"{get_current_time()} 🔹 [STEP] [_find_ewm_email_summary_from_lines] Starting for number: {number}")
     if not lines:
         return None
 
-    sibling_field_re = re.compile(
-        r"(?:^|\s)(?:Tipo|Type|Área da Equipe|Area da Equipe|Team Area|Arquivado com Relação a|Arquivado com relação a|Arquivado com Relacao a|Filed Against|UI da web|UI da Web|Web UI|Status|Estado|State)\s*:",
-        re.IGNORECASE,
+    sibling_folded_inline_re = re.compile(
+        r"(?:^|\s)(?:tipo|type|area da equipe|team area|arquivado com relacao a|filed against|ui da web|iu da web|web ui|status|estado|state)\s*:"
     )
     id_inline_re = re.compile(rf"(?:^|\s)(?i:Id)\s*:\s*{re.escape(number)}\b")
-    id_label_only_re = re.compile(r"^(?i:Id)\s*:\s*$")
     num_start_re = re.compile(rf"^{re.escape(number)}\b")
     web_ui_re = re.compile(
-        rf"(?:^|\s)(?i:UI\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/{re.escape(number)}\b"
+        rf"(?:^|\s)(?i:(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/{re.escape(number)}\b"
     )
-    resumo_re = re.compile(r"(?:^|\s)(?i:Resumo|Summary)\s*:\s*(.*)$")
-    section_stop_re = re.compile(r"^(?:Descrição|Description|Discussão|Discussion)\s*$", re.IGNORECASE)
+    resumo_re = re.compile(r"(?:^|\s)(?i:Sumariza[çc][ãa]o|Sum[áa]rio|Resumo|Summary)\s*:\s*(.*)$")
 
     primary_anchors = []
     secondary_anchors = []
 
     for idx, line in enumerate(lines):
-        is_id_anchor = bool(id_inline_re.search(line))
-        if not is_id_anchor and id_label_only_re.match(line) and idx + 1 < len(lines) and num_start_re.match(lines[idx + 1]):
+        _, lbl_folded, val = _parse_colon_field_line(line)
+        is_id_anchor = False
+        if lbl_folded == "id":
+            if num_start_re.match(val):
+                is_id_anchor = True
+            elif not val and idx + 1 < len(lines) and num_start_re.match(lines[idx + 1]):
+                is_id_anchor = True
+        if not is_id_anchor and id_inline_re.search(line):
             is_id_anchor = True
 
         if is_id_anchor:
             win_start = max(0, idx - 4)
             win_end = min(len(lines), idx + 12)
-            if any(sibling_field_re.search(lines[j]) for j in range(win_start, win_end)):
+            has_sibling = False
+            for j in range(win_start, win_end):
+                _, sib_folded, _ = _parse_colon_field_line(lines[j])
+                if sib_folded in _EWM_SIBLING_LABELS_FOLDED or sibling_folded_inline_re.search(_fold_text(lines[j]).lower()):
+                    has_sibling = True
+                    break
+            if has_sibling:
                 primary_anchors.append(idx)
                 continue
 
@@ -501,16 +615,70 @@ def _find_ewm_email_summary_from_lines(lines, number):
         win_end = min(len(lines), anchor_idx + 12)
         for scan_range in (range(anchor_idx, win_end), range(anchor_idx - 1, win_start - 1, -1)):
             for idx in scan_range:
-                if idx != anchor_idx and section_stop_re.match(lines[idx]):
+                if idx != anchor_idx and (
+                    _fold_text(lines[idx]).strip().lower() in ("descricao", "description", "discussao", "discussion")
+                    or _EWM_EVENT_LINE_RE.match(lines[idx])
+                ):
                     break
-                match = resumo_re.search(lines[idx])
-                if match:
-                    result = _collect_title_from_line_match(lines, idx, match.group(1), email_mode=True)
+                _, lbl_folded, val = _parse_colon_field_line(lines[idx])
+                first_part = None
+                if lbl_folded in _EWM_SUMMARY_LABELS_FOLDED:
+                    first_part = val
+                else:
+                    match = resumo_re.search(lines[idx])
+                    if match:
+                        first_part = match.group(1)
+                if first_part is not None:
+                    result = _collect_title_from_line_match(lines, idx, first_part, email_mode=True)
                     if result:
                         print(f"{get_current_time()} ✅ [SUCCESS] [_find_ewm_email_summary_from_lines] Completed. Found: '{result}'")
                         return result
 
     print(f"{get_current_time()} ℹ️ [LOG] [_find_ewm_email_summary_from_lines] No match found.")
+    return None
+
+
+def _find_bracketed_subject_from_lines(lines, number):
+    """
+    Extrai o título de assuntos de notificação com ID entre colchetes,
+    como '[Item de Trabalho 4313065] <título> [s]'.
+    """
+    print(f"{get_current_time()} 🔹 [STEP] [_find_bracketed_subject_from_lines] Starting for number: {number}")
+    if not lines:
+        return None
+
+    subject_re = re.compile(
+        rf"\[(?:item\s+de\s+trabalho|work\s+item|demanda|defeito|tarefa|hist[óo]ria|bug|task|story|defect)\s+{re.escape(number)}\]\s*(.*)$",
+        re.IGNORECASE,
+    )
+    max_extra_lines = 4
+    max_chars = 500
+
+    for idx, line in enumerate(lines):
+        match = subject_re.search(line)
+        if not match:
+            continue
+        first_part = match.group(1).strip()
+        parts = [first_part] if first_part else []
+
+        for next_idx in range(idx + 1, min(len(lines), idx + 1 + max_extra_lines)):
+            candidate_line = lines[next_idx]
+            if _is_field_boundary_line(candidate_line) or _EWM_EVENT_LINE_RE.match(candidate_line):
+                break
+            parts.append(candidate_line)
+            if sum(len(p) for p in parts) > max_chars:
+                break
+
+        if not parts:
+            continue
+        joined = " ".join(parts)
+        stripped = _strip_ewm_subject_role_suffix(joined, allow_copy_num=False)
+        cleaned = clean_title(stripped)
+        if cleaned:
+            print(f"{get_current_time()} ✅ [SUCCESS] [_find_bracketed_subject_from_lines] Completed. Found: '{cleaned}'")
+            return cleaned
+
+    print(f"{get_current_time()} ℹ️ [LOG] [_find_bracketed_subject_from_lines] No match found.")
     return None
 
 
@@ -574,6 +742,11 @@ def _find_title_from_lines(raw_text, number):
         print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_from_lines] Completed (EWM email summary). Found: '{summary_result}'")
         return summary_result
 
+    bracketed_result = _find_bracketed_subject_from_lines(lines, number)
+    if bracketed_result:
+        print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_from_lines] Completed (bracketed subject). Found: '{bracketed_result}'")
+        return bracketed_result
+
     header_re = re.compile(
         rf"(?:^|\s)(?i:(?:Demanda|Item\s+de\s+Trabalho)\s+)?{re.escape(number)}\s*:\s*(.*)$"
     )
@@ -585,7 +758,7 @@ def _find_title_from_lines(raw_text, number):
                 print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_from_lines] Completed (header). Found: '{result}'")
                 return result
 
-    ewm_re = re.compile(r"(?:^|\s)(?i:Título)\s*:\s*\*?\s*(.*)$")
+    ewm_re = re.compile(r"(?:^|\s)(?i:T[íi]tulo)\s*:\s*\*?\s*(.*)$")
     for idx, line in enumerate(lines):
         match = ewm_re.search(line)
         if match:
@@ -677,37 +850,97 @@ def _find_title_by_ewm_format(text, marker_end):
     return None
 
 
+def _strip_trailing_ewm_event(text):
+    """Removes a trailing EWM change/mention event header (including author name) from linearized text."""
+    m_email_ev = re.search(
+        r"\s*<([^>\s]+)@[^>\s]+>\s+(?:alterad[oa]|criad[oa]|comentou|changed|created|modified|commented|updated)\b",
+        text,
+        re.IGNORECASE,
+    )
+    if m_email_ev:
+        before = text[:m_email_ev.start()].rstrip()
+        first_tok = re.split(r"[._-]", _fold_text(m_email_ev.group(1)).lower())[0]
+        if len(first_tok) >= 3:
+            words = list(re.finditer(r"\S+", before))
+            for wm in reversed(words[-8:]):
+                if _fold_text(wm.group(0)).lower() == first_tok:
+                    return before[:wm.start()].rstrip()
+        return re.sub(
+            r"\s+(?:[A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s+(?:de|da|do|das|dos|e|[A-ZÀ-Ý][a-zà-ÿ'-]+)){0,4})$",
+            "",
+            before,
+        ).rstrip()
+
+    m_mention_ev = re.search(r"\b(?:mencionou\s+voc[eê]|mentioned\s+you)\b", text, re.IGNORECASE)
+    if m_mention_ev:
+        before = text[:m_mention_ev.start()].rstrip()
+        return re.sub(
+            r"\s+(?:[A-ZÀ-Ý][a-zà-ÿ'-]+(?:\s+(?:de|da|do|das|dos|e|[A-ZÀ-Ý][a-zà-ÿ'-]+)){0,4})$",
+            "",
+            before,
+        ).rstrip()
+
+    return text
+
+
 def _find_title_by_ewm_email_summary(text, number, colon_markers_group):
     """
-    Fallback em texto linearizado para extrair o campo Resumo/Summary de e-mails ALM/EWM.
+    Fallback em texto linearizado para extrair o campo Sumarização/Resumo/Summary de e-mails ALM/EWM.
     """
     print(f"{get_current_time()} 🔹 [STEP] [_find_title_by_ewm_email_summary] Starting for number: {number}")
     if not is_ewm_email_pdf(text):
         return None
 
     anchor_re = re.compile(
-        rf"(?:(?:UI\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/{re.escape(number)}\b|\bId\s*:\s*{re.escape(number)}\b)",
+        rf"(?:(?:(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/{re.escape(number)}\b|\bId\s*:\s*{re.escape(number)}\b)",
         re.IGNORECASE,
     )
-    email_marker_end = (
-        rf"(?=\s+{colon_markers_group}"
-        rf"|\s+\S+(?:\s+\S+){{0,6}}\s+(?i:mencionou\s+voc[eê]|mentioned\s+you)\b|$)"
-    )
-    summary_re = re.compile(r"\b(?i:Resumo|Summary)\s*:\s*(.+?)" + email_marker_end)
+    strict_end = rf"(?:(?={_EWM_EMAIL_INLINE_MARKERS_RE.pattern})|(?=\s+{colon_markers_group}))"
+    summary_re_strict = re.compile(r"\b(?i:Sumariza[çc][ãa]o|Sum[áa]rio|Resumo|Summary)\s*:\s*(.+?)" + strict_end)
+    summary_re_tail = re.compile(r"\b(?i:Sumariza[çc][ãa]o|Sum[áa]rio|Resumo|Summary)\s*:\s*(.+)$")
+
+    section_stop_re = re.compile(r"\b(?:Descri[çc][ãa]o|Description|Discuss[ãa]o|Discussion)\b", re.IGNORECASE)
 
     for anchor in anchor_re.finditer(text):
         forward_slice = text[anchor.start() : anchor.end() + 600]
-        match = summary_re.search(forward_slice)
-        if not match:
-            backward_slice = text[max(0, anchor.start() - 300) : anchor.start()]
-            match = summary_re.search(backward_slice)
-        if match:
-            result = clean_title(match.group(1))
-            if result:
-                print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_by_ewm_email_summary] Completed. Found: '{result}'")
-                return result
+        backward_slice = text[max(0, anchor.start() - 300) : anchor.start()]
+        slice_pairs = ((forward_slice, True), (backward_slice, False))
+        for summary_re, strip_event in ((summary_re_strict, False), (summary_re_tail, True)):
+            for text_slice, is_forward in slice_pairs:
+                match = summary_re.search(text_slice)
+                if not match:
+                    continue
+                between = text_slice[:match.start()] if is_forward else text_slice[match.end():]
+                if section_stop_re.search(between):
+                    continue
+                raw_val = _strip_trailing_ewm_event(match.group(1)) if strip_event else match.group(1)
+                result = clean_title(raw_val)
+                if result:
+                    print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_by_ewm_email_summary] Completed. Found: '{result}'")
+                    return result
 
     print(f"{get_current_time()} ℹ️ [LOG] [_find_title_by_ewm_email_summary] No match found.")
+    return None
+
+
+def _find_title_by_bracketed_subject(text, number):
+    """
+    Fallback em texto linearizado para extrair o título de assuntos com ID entre colchetes,
+    como '[Item de Trabalho 4313065] <título> [s]'.
+    """
+    print(f"{get_current_time()} 🔹 [STEP] [_find_title_by_bracketed_subject] Starting for number: {number}")
+    pattern = (
+        rf"\[(?:item\s+de\s+trabalho|work\s+item|demanda|defeito|tarefa|hist[óo]ria|bug|task|story|defect)\s+{re.escape(number)}\]\s*(.+?)"
+        rf"(?=\s+(?:De|From|Para|To|Cc|Data|Date|Enviad[ao]\s+em|Sent|Assunto|Subject|Anexos|Attachments|CUIDADO|(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:|$)"
+    )
+    match = re.search(pattern, text, re.IGNORECASE)
+    if match:
+        raw_title = _strip_ewm_subject_role_suffix(match.group(1), allow_copy_num=False)
+        result = clean_title(raw_title)
+        if result:
+            print(f"{get_current_time()} ✅ [SUCCESS] [_find_title_by_bracketed_subject] Completed. Found: '{result}'")
+            return result
+    print(f"{get_current_time()} ℹ️ [LOG] [_find_title_by_bracketed_subject] No match found.")
     return None
 
 
@@ -719,7 +952,7 @@ def _find_title_by_quoted_subject(text, number):
     print(f"{get_current_time()} 🔹 [STEP] [_find_title_by_quoted_subject] Starting for number: {number}")
     pattern = (
         rf"(?:item\s+de\s+trabalho|work\s+item|demanda)\s*(['\"‘“])\s*{re.escape(number)}\s*:\s*(.+?)"
-        rf"(?=\s+(?:De|From|Para|To|Cc|Data|Date|Enviad[ao]\s+em|Sent|Assunto|Subject|Anexos|Attachments|CUIDADO|UI\s+da\s+web|Web\s+UI)\s*:|$)"
+        rf"(?=\s+(?:De|From|Para|To|Cc|Data|Date|Enviad[ao]\s+em|Sent|Assunto|Subject|Anexos|Attachments|CUIDADO|(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:|$)"
     )
     match = re.search(pattern, text, re.IGNORECASE)
     if match:
@@ -757,6 +990,7 @@ def find_title(text, number, raw_text=None):
     marker_end = rf"(?=\s+(?:{colon_markers_group}|{section_markers_group})|$)"
     result = (
         _find_title_by_ewm_email_summary(text, number, colon_markers_group) or
+        _find_title_by_bracketed_subject(text, number) or
         _find_title_by_quoted_subject(text, number) or
         _find_title_by_header(text, number, marker_end) or
         _find_title_by_id_only(text, number) or
@@ -781,11 +1015,12 @@ def _find_number_by_pattern(text):
     """
     print(f"{get_current_time()} 🔹 [STEP] [_find_number_by_pattern] Starting search")
     patterns = (
-        r"^\s*(\d{7})\s*:",
-        r"(?:UI\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/(\d{7})\b",
-        r"\bId\s*:\s*(\d{7})\b(?=\s+(?:Tipo|Type|Resumo|Summary|Área\s+da\s+Equipe|Area\s+da\s+Equipe|Team\s+Area|Arquivado|Filed\s+Against|Status|Estado|State)\s*:)",
-        r"(?:Demanda|Item\s+de\s+Trabalho|Work\s+Item)\s*['\"‘’“”#]?\s*(\d{7})\b",
-        r"com\.ibm\.team\.workitem\.WorkItem/(\d{7})\b",
+        r"^\s*(\d{5,8})\s*:",
+        r"(?:(?:UI|IU)\s+da\s+web|Web\s+UI)\s*:\s*https?://[^\s]*/com\.ibm\.team\.workitem\.WorkItem/(\d{5,8})\b",
+        r"\bId\s*:\s*(\d{5,8})\b(?=\s+(?:Tipo|Type|Sumariza[çc][ãa]o|Sum[áa]rio|Resumo|Summary|T[íi]tulo|Title|[ÁA]rea\s+da\s+[Ee]quipe|Team\s+Area|Arquivado|Filed\s+Against|Status|Estado|State)\s*:)",
+        r"\[(?:Item\s+de\s+Trabalho|Work\s+Item|Demanda|Defeito|Tarefa|Hist[óo]ria|Bug|Task|Story|Defect)\s+(\d{5,8})\]",
+        r"(?:Demanda|Item\s+de\s+Trabalho|Work\s+Item)\s*['\"‘’“”#]?\s*(\d{6,8})\b",
+        r"com\.ibm\.team\.workitem\.WorkItem/(\d{5,8})\b",
     )
     for pattern in patterns:
         match = re.search(pattern, text, re.IGNORECASE)
@@ -879,17 +1114,16 @@ def is_demanda_pdf(text):
     if not text:
         return False
         
-    text_lower = text.lower()
+    text_folded = _fold_text(text).lower()
     
     strong_terms = [
-        "gestão de demandas",
         "gestao de demandas",
         "demandas (siged)",
         "ibm engineering workflow management",
         "com.ibm.team.workitem.workitem",
     ]
     
-    if any(term in text_lower for term in strong_terms):
+    if any(term in text_folded for term in strong_terms):
         print(f"{get_current_time()} ✅ [SUCCESS] [is_demanda_pdf] Strong term found. It is a demand.")
         return True
 
@@ -897,15 +1131,15 @@ def is_demanda_pdf(text):
         print(f"{get_current_time()} ✅ [SUCCESS] [is_demanda_pdf] EWM email notification identified. It is a demand.")
         return True
         
-    has_demanda = "demanda" in text_lower
-    has_tipo_demanda = bool(re.search(r"\btipo\s*:\s*demanda\b", text_lower))
+    has_demanda = "demanda" in text_folded
+    has_tipo_demanda = bool(re.search(r"\btipo\s*:\s*demanda\b", text_folded))
     
     form_fields = [
-        "detalhes", "origem", "status:", "solicitante:", "título:",
-        "resumo:", "área da equipe:", "area da equipe:",
-        "arquivado com relação a:", "ui da web:",
+        "detalhes", "origem", "status:", "solicitante:", "titulo:",
+        "sumarizacao:", "sumario:", "resumo:", "area da equipe:",
+        "arquivado com relacao a:", "ui da web:", "iu da web:",
     ]
-    found_fields = sum(1 for field in form_fields if field in text_lower)
+    found_fields = sum(1 for field in form_fields if field in text_folded)
     
     if has_tipo_demanda or (has_demanda and found_fields >= 2):
         print(f"{get_current_time()} ✅ [SUCCESS] [is_demanda_pdf] Conjunction of terms found. It is a demand.")
@@ -924,15 +1158,24 @@ def extract_info_from_filename(filename):
         return None, None
     normalized = unicodedata.normalize("NFKC", filename)
     stem = normalized[:-4] if normalized.lower().endswith(".pdf") else normalized
+
     match = _WORKITEM_FILENAME_RE.search(stem)
-    if not match:
-        return None, None
-    open_quote, numero, raw_rest = match.groups()
-    raw_title = _strip_at_closing_quote(raw_rest, open_quote)
-    titulo = clean_title(raw_title)
-    if not titulo:
-        return None, None
-    return numero, titulo
+    if match:
+        open_quote, numero, raw_rest = match.groups()
+        raw_title = _strip_at_closing_quote(raw_rest, open_quote)
+        titulo = clean_title(raw_title)
+        if titulo:
+            return numero, titulo
+
+    bracket_match = _BRACKETED_WORKITEM_FILENAME_RE.search(stem)
+    if bracket_match:
+        numero, raw_rest = bracket_match.groups()
+        raw_title = _strip_ewm_subject_role_suffix(raw_rest, allow_copy_num=True)
+        titulo = clean_title(raw_title)
+        if titulo:
+            return numero, titulo
+
+    return None, None
 
 
 def extract_info_from_pdf(pdf_path):
@@ -1586,7 +1829,7 @@ def process_file(filepath):
 
     _pref_match = re.match(r"^(?:\[ .*? \] - )?(.*)$", filepath.name)
     _dt_check, _rest_check, _ = parse_date_prefix(_pref_match.group(1) if _pref_match else filepath.name)
-    if _dt_check and re.match(r"^\d{7} - .+\.pdf$", _rest_check, re.IGNORECASE):
+    if _dt_check and re.match(r"^\d{5,8} - .+\.pdf$", _rest_check, re.IGNORECASE):
         print(f"{get_current_time()} ℹ️ [LOG] [process_file] PDF '{filepath.name}' já possui demanda extraída e data parcial. Completando apenas o restante da data/hora.")
         return process_and_rename_by_time(filepath)
 
