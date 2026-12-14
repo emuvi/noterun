@@ -77,6 +77,9 @@ except ImportError:
 # True deletes converted EML files automatically.
 # False keeps them. None prompts after conversion.
 DELETE_ORIGIN_FILES = True
+EXTRACT_ATTACHMENTS = True
+EXTRACT_EMBEDDED_EMAIL_ATTACHMENTS = True
+EXTRACT_INLINE_RESOURCES = False
 PDF_FORMAT = "A4"
 PDF_MARGIN = {"top": "12mm", "right": "12mm", "bottom": "15mm", "left": "12mm"}
 PDF_PRINT_BACKGROUND = True
@@ -253,6 +256,42 @@ _SECURITY_HEADER_PREFIXES = (
 _VERDICT_GREEN = frozenset({"pass", "bestguesspass"})
 _VERDICT_RED = frozenset({"fail", "hardfail", "permerror"})
 _VERDICT_AMBER = frozenset({"softfail", "neutral", "temperror", "none", "policy"})
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
+_MIME_FALLBACK_EXTENSIONS = {
+    "text/plain": ".txt",
+    "text/html": ".html",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/bmp": ".bmp",
+    "image/svg+xml": ".svg",
+    "application/pdf": ".pdf",
+    "application/zip": ".zip",
+    "application/x-zip-compressed": ".zip",
+    "message/rfc822": ".eml",
+    "message/global": ".eml",
+    "text/calendar": ".ics",
+    "application/ics": ".ics",
+    "text/vcard": ".vcf",
+    "text/x-vcard": ".vcf",
+    "application/pkcs7-signature": ".p7s",
+    "application/x-pkcs7-signature": ".p7s",
+    "application/pkcs7-mime": ".p7m",
+    "application/json": ".json",
+    "application/xml": ".xml",
+    "text/csv": ".csv",
+}
 
 
 @dataclass
@@ -324,6 +363,7 @@ class ParsedEmail:
     embedded_emails: List[Tuple[MimeNode, "ParsedEmail"]]
     embedded_depth_truncated: List[MimeNode]
     file_meta: Optional[Dict[str, Any]] = None
+    raw_bytes: bytes = b""
 
 
 def print_error(message: str) -> None:
@@ -1362,10 +1402,22 @@ def _build_summary_meta(
     }
 
 
+def _serialize_email_message(msg_obj: email.message.Message) -> bytes:
+    """Safely serializes an EmailMessage back into raw RFC-5322 bytes."""
+    try:
+        return msg_obj.as_bytes()
+    except Exception:
+        try:
+            return msg_obj.as_bytes(policy=email.policy.compat32)
+        except Exception:
+            return str(msg_obj).encode("utf-8", errors="replace")
+
+
 def parse_email_message(
     msg: email.message.Message,
     file_meta: Optional[Dict[str, Any]] = None,
     depth: int = 0,
+    raw_bytes: bytes = b"",
 ) -> ParsedEmail:
     """Recursively parses an EmailMessage without merging nested RFC 822 sub-emails."""
     headers = get_all_headers(msg)
@@ -1421,30 +1473,49 @@ def parse_email_message(
         # 1. Embedded RFC 822 / Global messages
         if content_type in ("message/rfc822", "message/global"):
             node.role = "E-mail Anexado (RFC 822)"
-            inner_msgs: List[email.message.Message] = []
+            inner_entries: List[Tuple[email.message.Message, bytes]] = []
             try:
                 raw_payload = part.get_payload()
             except Exception:
                 raw_payload = None
 
             if isinstance(raw_payload, list):
-                inner_msgs = [m for m in raw_payload if isinstance(m, email.message.Message)]
+                total_inner_bytes = 0
+                for inner_item in raw_payload:
+                    if isinstance(inner_item, email.message.Message):
+                        item_bytes = _serialize_email_message(inner_item)
+                        total_inner_bytes += len(item_bytes)
+                        inner_entries.append((inner_item, item_bytes))
+                if inner_entries:
+                    node.size_bytes = total_inner_bytes
+                    if len(inner_entries) == 1:
+                        node.sha256 = compute_sha256(inner_entries[0][1])
             elif isinstance(raw_payload, email.message.Message):
-                inner_msgs = [raw_payload]
+                item_bytes = _serialize_email_message(raw_payload)
+                node.size_bytes = len(item_bytes)
+                node.sha256 = compute_sha256(item_bytes) if item_bytes else ""
+                inner_entries.append((raw_payload, item_bytes))
             else:
-                raw_bytes = _get_part_bytes(part)
-                node.size_bytes = len(raw_bytes)
-                node.sha256 = compute_sha256(raw_bytes) if raw_bytes else ""
-                if raw_bytes:
+                inner_part_bytes = _get_part_bytes(part)
+                node.size_bytes = len(inner_part_bytes)
+                node.sha256 = compute_sha256(inner_part_bytes) if inner_part_bytes else ""
+                if inner_part_bytes:
                     try:
-                        parsed_inner = BytesParser(policy=email.policy.default).parsebytes(raw_bytes)
-                        inner_msgs = [parsed_inner]
+                        parsed_inner = BytesParser(policy=email.policy.default).parsebytes(
+                            inner_part_bytes
+                        )
+                        inner_entries.append((parsed_inner, inner_part_bytes))
                     except Exception:
                         pass
 
-            for inner_msg in inner_msgs:
+            for inner_msg, inner_bytes in inner_entries:
                 if depth < MAX_EMBEDDED_EMAIL_DEPTH:
-                    child_parsed = parse_email_message(inner_msg, file_meta=None, depth=depth + 1)
+                    child_parsed = parse_email_message(
+                        inner_msg,
+                        file_meta=None,
+                        depth=depth + 1,
+                        raw_bytes=inner_bytes,
+                    )
                     embedded_emails.append((node, child_parsed))
                 else:
                     embedded_depth_truncated.append(node)
@@ -1607,8 +1678,14 @@ def parse_email_message(
             part, payload, resolved_mime, filename, is_crypto
         )
 
+        is_image_like = (
+            resolved_mime.startswith("image/")
+            or ext in _IMAGE_EXTENSIONS
+        )
         is_inline = disposition != "attachment" and (
-            disposition == "inline" or bool(content_id) or bool(content_location)
+            bool(content_id)
+            or bool(content_location)
+            or (disposition == "inline" and is_image_like)
         )
         if is_crypto:
             node.role = "Assinatura Digital / Criptografia"
@@ -1679,7 +1756,122 @@ def parse_email_message(
         embedded_emails=embedded_emails,
         embedded_depth_truncated=embedded_depth_truncated,
         file_meta=file_meta,
+        raw_bytes=raw_bytes,
     )
+
+
+def sanitize_attachment_filename(
+    raw_name: str, fallback_stem: str, mime_type: str
+) -> str:
+    """
+    Normalizes an attachment filename for safe saving on Windows/POSIX without path traversal.
+    """
+    ext_guess = (
+        _MIME_FALLBACK_EXTENSIONS.get(mime_type.lower())
+        or mimetypes.guess_extension(mime_type.lower())
+        or ".bin"
+    )
+    if ext_guess == ".jpe":
+        ext_guess = ".jpg"
+
+    cleaned_raw = (raw_name or "").replace("\\", "/")
+    segments = [seg for seg in cleaned_raw.split("/") if seg]
+    base_name = segments[-1] if segments else ""
+    base_name = re.sub(r"[\x00-\x1f\x7f]", "", base_name)
+    base_name = re.sub(r'[<>:"/\\|?*]', "_", base_name)
+    base_name = re.sub(r"\s+", " ", base_name).strip().rstrip(".")
+
+    if not base_name or base_name in (".", ".."):
+        base_name = f"{fallback_stem}{ext_guess}"
+
+    parsed_path = Path(base_name)
+    stem = parsed_path.stem.strip().rstrip(".")
+    suffix = parsed_path.suffix.strip().rstrip(".")
+
+    if not stem or stem in (".", ".."):
+        stem = fallback_stem
+    if stem.upper() in _WINDOWS_RESERVED_NAMES:
+        stem = f"_{stem}"
+    if len(stem) > 150:
+        stem = stem[:150].rstrip(" .") or fallback_stem[:150]
+
+    return f"{stem}{suffix}"
+
+
+def collect_extractable_attachments(
+    parsed: ParsedEmail, eml_stem: str
+) -> List[Tuple[str, str, bytes]]:
+    """
+    Collects all attachments (and optionally embedded emails / inline resources) for saving.
+    """
+    items: List[Tuple[str, str, bytes]] = []
+
+    for att in parsed.attachments:
+        items.append((att.node.filename, att.mime_type, att.payload))
+
+    if EXTRACT_INLINE_RESOURCES:
+        for res in parsed.inline_resources:
+            items.append((res.node.filename, res.mime_type, res.payload))
+
+    if EXTRACT_EMBEDDED_EMAIL_ATTACHMENTS:
+        for idx, (node, child) in enumerate(parsed.embedded_emails, start=1):
+            if node.content_type in ("message/rfc822", "message/global") and child.raw_bytes:
+                if node.filename:
+                    suggested_name = node.filename
+                else:
+                    subject = str(child.summary_meta.get("subject") or "").strip()
+                    if subject and subject != "(Sem assunto)":
+                        suggested_name = f"{subject}.eml"
+                    else:
+                        suggested_name = f"{eml_stem}_mensagem_anexada_{idx}.eml"
+                items.append((suggested_name, node.content_type, child.raw_bytes))
+
+            items.extend(collect_extractable_attachments(child, eml_stem))
+
+    return items
+
+
+def extract_attachments(
+    parsed: ParsedEmail,
+    eml_path: Path,
+    reserved_paths: Optional[Set[Path]] = None,
+) -> Tuple[List[Path], int]:
+    """Extracts and saves all email attachments into the EML file's source folder."""
+    items = collect_extractable_attachments(parsed, eml_path.stem)
+    if not items:
+        return [], 0
+
+    dest_dir = eml_path.parent
+    saved_paths: List[Path] = []
+    extract_failures = 0
+
+    for idx, (raw_name, mime_type, payload) in enumerate(items, start=1):
+        fallback_stem = f"{eml_path.stem}_anexo_{idx}"
+        safe_name = sanitize_attachment_filename(raw_name, fallback_stem, mime_type)
+        target_path = get_safe_output_path(dest_dir / safe_name, reserved_paths)
+        if reserved_paths is not None:
+            reserved_paths.add(target_path)
+
+        existed_before = target_path.exists()
+        try:
+            target_path.write_bytes(payload)
+            saved_paths.append(target_path)
+            print(
+                f"  [+] Extracted attachment: '{target_path.name}' "
+                f"({format_bytes(len(payload))})"
+            )
+        except Exception as e:
+            extract_failures += 1
+            print_error(
+                f"[-] Error saving attachment '{target_path.name}' from '{eml_path.name}': {e}"
+            )
+            if not existed_before and target_path.exists():
+                try:
+                    target_path.unlink()
+                except OSError:
+                    pass
+
+    return saved_paths, extract_failures
 
 
 def build_inline_lookup_maps(
@@ -3136,7 +3328,9 @@ def build_email_document(file_path: Path) -> Tuple[str, ParsedEmail]:
         "sha256": file_sha256,
         "converted_at": datetime.now().astimezone().strftime("%d/%m/%Y %H:%M:%S (UTC%z)"),
     }
-    parsed = parse_email_message(msg, file_meta=file_meta, depth=0)
+    parsed = parse_email_message(
+        msg, file_meta=file_meta, depth=0, raw_bytes=parse_bytes
+    )
     return compose_full_document_html(parsed), parsed
 
 
@@ -3161,10 +3355,17 @@ def _build_pdf_footer_template(filename: str) -> str:
 
 async def eml_to_pdfs(
     files_to_convert: List[Tuple[Path, Path]],
-) -> Tuple[int, List[Path]]:
-    """Converts prepared EML HTML documents to PDFs using Playwright Chromium."""
+    reserved_paths: Optional[Set[Path]] = None,
+) -> Tuple[int, List[Path], int]:
+    """Converts prepared EML HTML documents to PDFs and optionally extracts attachments."""
     failure_count = 0
     processed_files: List[Path] = []
+    total_extracted = 0
+
+    working_reserved: Set[Path] = set(reserved_paths or set())
+    for src_path, dst_path in files_to_convert:
+        working_reserved.add(src_path)
+        working_reserved.add(dst_path)
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -3212,7 +3413,18 @@ async def eml_to_pdfs(
 
                     await page.pdf(**pdf_kwargs)
                     print(f"[+] Successfully created '{output_path.name}'.")
-                    processed_files.append(file_path)
+
+                    if EXTRACT_ATTACHMENTS:
+                        saved_paths, extract_failures = extract_attachments(
+                            parsed, file_path, working_reserved
+                        )
+                        total_extracted += len(saved_paths)
+                        if extract_failures > 0:
+                            failure_count += extract_failures
+                        else:
+                            processed_files.append(file_path)
+                    else:
+                        processed_files.append(file_path)
                 except Exception as e:
                     print_error(f"[-] Error converting '{file_path.name}': {e}")
                     failure_count += 1
@@ -3231,7 +3443,7 @@ async def eml_to_pdfs(
             await context.close()
             await browser.close()
 
-    return failure_count, processed_files
+    return failure_count, processed_files, total_extracted
 
 
 def delete_origin_files(processed_files: List[Path]) -> int:
@@ -3326,8 +3538,8 @@ def main(force_overwrite: bool = False) -> int:
 
     print("-" * 50)
     try:
-        conversion_failures, processed_files = asyncio.run(
-            eml_to_pdfs(files_to_convert)
+        conversion_failures, processed_files, total_extracted = asyncio.run(
+            eml_to_pdfs(files_to_convert, reserved_output_paths)
         )
         failure_count += conversion_failures
     except Exception as e:
@@ -3337,6 +3549,8 @@ def main(force_overwrite: bool = False) -> int:
     print("-" * 50)
     print("[*] Conversion process completed.")
     print(f"[+] Successful conversions: {len(processed_files)}")
+    if total_extracted > 0:
+        print(f"[+] Extracted attachments: {total_extracted}")
     if failure_count:
         print_error(f"[-] Failed conversions: {failure_count}")
     else:
