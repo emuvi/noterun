@@ -31,7 +31,7 @@ Every `!-RUN-*.py` script is paired with a `!-RUN-*.bat` launcher that configure
 - **`!-RUN-MOVE_DESTINY.py`**: Interactively moves eligible files to a destination directory selected from `!-RUN-MOVE_DESTINY.txt`, with collision protection.
 - **`!-RUN-UPDATE_MTIME.py`**: Recursively updates file modification and access timestamps (`mtime`/`atime`) to the current time (clearing Windows read-only attributes if needed).
 
-### File Renaming & Cleanup (21)
+### File Renaming & Cleanup (23)
 
 - **`!-RUN-RENAME_BY_TIME.py`** / **`!-RUN-RENAME_BY_TIME_SUBS.py`**: Standardizes filenames with a leading timestamp parsed from full or partial date prefixes (including English and Portuguese month names) or file modification time.
 - **`!-RUN-RENAME_BY_PREFIX_TIME.py`** / **`!-RUN-RENAME_BY_PREFIX_TIME_SUBS.py`**: Prompts for a custom prefix and standardizes filenames with the prefix followed by a timestamp.
@@ -41,6 +41,7 @@ Every `!-RUN-*.py` script is paired with a `!-RUN-*.bat` launcher that configure
 - **`!-RUN-REMOVE_TIME.py`** / **`!-RUN-REMOVE_TIME_SUBS.py`** / **`!-RUN-REMOVE_TIME_DROP.py`**: Strips recognized timestamp prefixes while preserving custom prefixes and the rest of each filename.
 - **`!-RUN-REMOVE_INDEX.py`** / **`!-RUN-REMOVE_INDEX_SUBS.py`**: Strips numeric index prefixes added by the index-renaming scripts.
 - **`!-RUN-REMOVE_PREFIX.py`** / **`!-RUN-REMOVE_PREFIX_SUBS.py`**: Strips custom prefixes added by the prefix-renaming scripts.
+- **`!-RUN-REMOVE_OLD_UNDERSCORES.py`** / **`!-RUN-REMOVE_OLD_UNDERSCORES_SUBS.py`**: Removes a single leading underscore (and any immediately following spaces) from files unmodified for more than a configurable threshold (`MIN_DAYS_WITHOUT_MODIFICATION`, default: 7 days), ignoring files starting with two or more underscores.
 - **`!-RUN-PRETTIFY_NAME.py`** / **`!-RUN-PRETTIFY_NAME_SUBS.py`**: Applies smart title-casing and incremental abbreviation using `langdetect` and `spaCy` POS tagging while preserving date prefixes.
 - **`!-RUN-RAND_RENAME.py`**: Renames PDFs in the current directory to random 18-character names prefixed with `RAND `.
 - **`!-RUN-RAND_RENAME_TOO_BIG.py`**: Same as `!-RUN-RAND_RENAME.py`, moving PDFs larger than 300 MB into a `Too Big` subfolder instead of renaming them.
