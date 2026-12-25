@@ -1,3 +1,45 @@
+"""
+!-RUN-PDF_LM_CATALOG_WATCH.py - Continuously Watch Folder and Catalog PDFs via LM Studio
+
+Overview:
+    Continuously monitors the target directory (polling every 5 seconds when idle)
+    for `.pdf` files, extracts up to `PDF_LM_WORDS_SIZE` words across the start,
+    middle, and end of each PDF using `pypdf`, queries a local LM Studio server
+    (`lmstd`) for structured bibliographic JSON (`Author`, `Series`, `Volume`,
+    `Title`, `Subtitle`, `Edition`), deduplicates overlapping phrases, applies
+    `langdetect` + `spaCy` POS-aware title-casing and progressive abbreviation
+    (<=180 characters) into
+    `<Author> ~ { <Series> } [ <Volume> ] <Title> - <Subtitle> ( <Edition> ).pdf`,
+    and moves the renamed PDF (plus any companion sidecar files sharing the same
+    base name) into the parent directory. Collisions use ` (2)`, ` (3)`, etc., and
+    failed/empty-metadata files are quarantined into `!-ERRORS` with a `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the directory
+            to monitor instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        CHECK_RAND_PREFIX (bool): When `True`, processes **only** PDFs whose
+            filenames start with `"RAND "` (`default: False`, which processes all
+            PDFs).
+        FIELD_PROMPTS (Dict[str, str]): Per-field extraction rules for `"Author"`,
+            `"Series"`, `"Volume"`, `"Title"`, `"Subtitle"`, and `"Edition"`.
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import difflib
 import glob
 import importlib

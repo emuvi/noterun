@@ -1,6 +1,37 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-MAKE_AUDIO_ARCH_JOINED.py - Normalize and Concatenate All Audio/Video Files into One `.m4a`
+
+Overview:
+    Scans the target directory (non-recursively) for audio and video files
+    (including `.m4a`), decodes and normalizes each file in alphabetical order to a
+    temporary `16 kHz` mono PCM WAV file via `ffmpeg` (with error-tolerant fallback
+    flags), and concatenates all normalized tracks into a single compressed mono AAC
+    archive (`16 kHz`, `16 kbps`) named `union_audio_archive.m4a` (or
+    `union_audio_archive (2).m4a`, etc. if a file of that name already exists).
+    Optionally deletes the merged source media files according to
+    `DELETE_ORIGIN_FILES`. Requires `ffmpeg` in `PATH`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete merged source media files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes processed source files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    PATH: Used by the OS to locate the required external `ffmpeg` executable.
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import os
 import subprocess
 import sys

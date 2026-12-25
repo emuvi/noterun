@@ -1,6 +1,32 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-REMOVE_INDEX.py - Strip Sequential Numeric Index Prefixes from Filenames
+
+Overview:
+    Scans the target directory (non-recursively) and strips numeric index prefixes
+    added by the index-renaming scripts—handling both `[ Prefix ] - 001 - <Name>`
+    (preserving `[ Prefix ] - `) and `001 - <Name>`—from eligible filenames. Skips
+    files without a matching index prefix, files where stripping the index would
+    leave an empty name, `!-` prefixed files, and `.py`, `.url`, and `.lnk` files.
+    Resolves collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import re
 import sys

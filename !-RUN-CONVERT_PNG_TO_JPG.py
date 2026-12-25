@@ -1,6 +1,35 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CONVERT_PNG_TO_JPG.py - Convert PNG Images to JPEG Format
+
+Overview:
+    Scans the target directory (non-recursively) for `.png` images and converts each
+    one to `<stem>.jpg` (JPEG quality `95`) using `Pillow`. Images with alpha
+    transparency (`RGBA`, `LA`, or palette transparency) are composited onto a solid
+    white RGB background before saving. Skips any PNG whose target `.jpg` file
+    already exists, and optionally deletes converted source PNGs according to
+    `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source `.png` files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted `.png` files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import time

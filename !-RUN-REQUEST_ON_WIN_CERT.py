@@ -1,6 +1,58 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Executa uma sequência configurável de requisições GET/POST à API."""
+"""
+!-RUN-REQUEST_ON_WIN_CERT.py - Execute mTLS HTTP Requests Using a Windows Store Certificate
+
+Overview:
+    Executes an ordered sequence of HTTP `GET` and `POST` API requests over mutual
+    TLS (mTLS) on Windows by driving the COM object `WinHttp.WinHttpRequest.5.1`
+    (`pywin32`) bound to a client certificate in the Windows certificate store
+    (supporting both A1 software certificates and A3 hardware tokens/smartcards,
+    reusing a single persistent WinHTTP session so the A3 PIN only needs to be
+    entered once). Automatically formats JSON, URL-encoded form, plain-text, or
+    empty POST bodies, pretty-prints JSON responses, retries once on transient COM
+    transport errors, and exits with status `1` if any call fails or returns HTTP
+    400+.
+
+Parameters:
+    Command-Line Arguments:
+        None.
+    Interactive Inputs:
+        Windows Smartcard/Token PIN dialog (prompted by Windows CryptoAPI/WinHTTP on
+        the first request if the configured certificate resides on an A3 token).
+    Configuration Constants:
+        BASE_URL (str): Base API URL prepended to relative `endpoint` paths in
+            `REQUESTS`.
+        REQUESTS (List[Dict[str, Any]]): Ordered list of request definitions; each
+            dict supports `"description"`, `"method"` (`"GET"` or `"POST"`),
+            `"endpoint"` (relative path or full `http(s)://` URL), `"params"` (GET
+            query dict), `"query_params"` (POST query dict), `"body_format"`
+            (`"json"`, `"form"`, `"text"`, or `"none"`), `"body"`, and `"headers"`.
+        DEFAULT_POST_BODY_FORMAT (str): Default `"body_format"` for POST requests
+            (`default: "json"`).
+        CERT_STORE (str): Windows certificate store path
+            (`default: r"CURRENT_USER\\MY"`).
+        CERT_SUBJECT_CN (str): Subject Common Name (`CN`) of the client certificate
+            selected via `WinHttpRequest.SetClientCertificate`.
+        CERT_THUMBPRINT (str): Reference SHA-1 thumbprint logged alongside
+            `CERT_SUBJECT_CN` for operator verification.
+        REQUEST_HEADERS (Dict[str, str]): Default HTTP headers sent on every request
+            (`default: {"Accept": "application/json;charset=utf-8"}`).
+        TIMEOUTS_MS (Tuple[int, int, int, int]): WinHTTP `(resolve, connect, send,
+            receive)` timeouts in milliseconds
+            (`default: (15000, 15000, 30000, 30000)`).
+        KEEP_ALIVE (bool): Add `Connection: Keep-Alive` header (`default: True`).
+        IGNORE_SERVER_CERT_ERRORS (bool): Disable server TLS certificate validation
+            using `SSL_ERROR_IGNORE_FLAGS` (`default: False`).
+        SSL_ERROR_IGNORE_FLAGS (int): WinHTTP SSL ignore bitmask applied when
+            `IGNORE_SERVER_CERT_ERRORS` is `True` (`default: 0x3300`).
+        WINHTTP_PROGID (str): COM ProgID (`default: "WinHttp.WinHttpRequest.5.1"`).
+        WINHTTP_OPTION_SSL_ERROR_IGNORE_FLAGS (int): WinHTTP option ID for SSL error
+            flags (`default: 4`).
+
+Environment Variables:
+    None.
+"""
 
 import json
 import sys

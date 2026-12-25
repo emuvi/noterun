@@ -1,3 +1,41 @@
+"""
+!-RUN-RENAME_BY_TIME_AND_DEMAND.py - Standardize Timestamps and Extract Demand IDs/Titles from PDFs
+
+Overview:
+    Scans the target directory (non-recursively, skipping `!-` and `_` prefixed
+    files and `.py`/`.url`/`.lnk` files) and processes each file according to its
+    type and content:
+      - Non-PDF files and PDFs that are not recognized as demand/work-item documents
+        are renamed with a standardized leading `YYYY.MM.DD-HH.MM.SS` timestamp
+        (parsed from numeric or English/Portuguese month-name prefixes or file
+        modification metadata, preserving any `[ Prefix ] - ` tag).
+      - Demand / ALM / EWM work-item PDFs (including printed web work items and
+        notification emails) are parsed via `pypdf` to extract the demand number
+        (e.g., 5-to-8-digit ID) and summary/title, cleaned with `langdetect` +
+        `spaCy` title-casing (when all-uppercase) and POS-based abbreviation (when
+        exceeding path/filename limits), and renamed to:
+            `[ <Prefix> ] - YYYY.MM.DD-HH.MM.SS - <DemandNumber> - <Title>.pdf`
+        (without the `[ <Prefix> ] - ` segment when none was present).
+    Writes a detailed `<stem>.log` error report for any demand PDF whose ID or title
+    could not be extracted completely.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        COLON_FIELD_MARKERS, SECTION_MARKERS, FIELD_MARKERS (Tuple[str, ...]):
+            Field and section boundary labels used to isolate demand IDs and
+            summaries from ALM/EWM/demand PDF layouts.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import io

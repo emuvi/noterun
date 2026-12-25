@@ -1,3 +1,31 @@
+"""
+!-RUN-RAND_RENAME_TOO_BIG.py - Randomly Rename PDFs and Quarantine Oversized PDFs (>300 MB)
+
+Overview:
+    Asks for explicit `"yes"` confirmation, scans `.pdf` files in the target
+    directory (non-recursively, skipping `!-` prefixed files), moves any PDF larger
+    than 300 MB into a `Too Big` subfolder (resolving name collisions with ` (1)`,
+    ` (2)`, etc.), and renames all remaining PDFs to
+    `RAND <18-character uppercase alphanumeric string>.pdf`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation prompt (`"Do you want to proceed with random renaming all files in ...? (yes/no): "`);
+          proceeds only when the user enters `"yes"`.
+    Configuration Constants:
+        None (the `300 * 1024 * 1024` byte threshold and 18-character random token
+        length are defined inline).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import random
 import shutil

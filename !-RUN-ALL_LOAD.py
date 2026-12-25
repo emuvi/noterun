@@ -1,6 +1,39 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-ALL_LOAD.py - Synchronize All Noterun Scripts from GitHub
+
+Overview:
+    Queries the GitHub Contents API for the `emuvi/noterun` repository, downloads
+    all files matching the `!-RUN` prefix (both `.py` scripts and `.bat` launchers)
+    into the target working directory, skips rewriting files whose local contents
+    are already identical, and deletes any local `!-RUN*.py` or `!-RUN*.bat` files
+    that no longer exist in the remote repository.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory where scripts should be synchronized instead of using the
+            current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        REPO_API_URL (str): GitHub Contents API endpoint
+            (default: `"https://api.github.com/repos/emuvi/noterun/contents"`).
+        SCRIPT_PREFIX (str): Filename prefix filter for remote and local scripts
+            (default: `"!-RUN"`).
+        REQUEST_TIMEOUT (int): HTTP request timeout in seconds (default: `30`).
+        MAX_RETRIES (int): Maximum retry attempts for transient network or file I/O
+            failures (default: `3`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables (such as
+    `%USERPROFILE%` or `$HOME`) referenced inside a path entered at the `--ask-dir`
+    prompt are expanded via `os.path.expandvars()`. Standard `urllib` proxy
+    variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`) are respected if set.
+"""
+
 import urllib.request
 import urllib.error
 import json

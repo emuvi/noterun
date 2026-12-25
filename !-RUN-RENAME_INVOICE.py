@@ -1,6 +1,38 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_INVOICE.py - Rename Invoice (Nota Fiscal) PDFs via LM Studio
+
+Overview:
+    Scans the target directory (non-recursively) for `.pdf` invoice files (skipping
+    `!-` and `_` prefixed files and files already matching
+    `YYYY-MM-DD - COMPANY - Value.pdf`), extracts up to the first 4,000 characters
+    of text via `pypdf`, queries a local LM Studio server (`lmstd`) to extract the
+    issue date (`YYYY-MM-DD`), uppercase issuing company name (without legal
+    suffixes), and total value (comma decimal separator, two decimal places), and
+    renames each invoice in place to `YYYY-MM-DD - COMPANY - Value.pdf`. Naming
+    collisions are resolved with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        INSTRUCTION_PROMPT (str): System/extraction prompt template defining the
+            date, issuer, and value rules for invoice filename generation.
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import logging
 import os
 import sys

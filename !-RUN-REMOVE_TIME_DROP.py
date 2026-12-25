@@ -1,3 +1,32 @@
+"""
+!-RUN-REMOVE_TIME_DROP.py - PyQt5 Drag-and-Drop Window to Strip Date/Time Prefixes
+
+Overview:
+    Opens a PyQt5 graphical drag-and-drop window ("Remove Time from Filename Drop &
+    Execute"). When one or more files are dropped onto the window, strips recognized
+    leading date/time prefixes (full or partial numeric dates and English/Portuguese
+    month-name dates) from each file's name in place while preserving any leading
+    `[ Prefix ] - ` tag. Resolves collisions with ` (1)`, ` (2)`, etc. If renaming
+    fails after retries, moves the problematic file into an `!-ERRORS` subfolder in
+    its source directory alongside a `.log` execution trace.
+
+Parameters:
+    Command-Line Arguments:
+        Standard Qt `QApplication` arguments (passed via `sys.argv`), if any; no
+        custom script CLI flags.
+    Interactive Inputs:
+        Files dragged and dropped onto the PyQt5 GUI window.
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    QT_LOGGING_RULES (str, optional): Configured via `os.environ.setdefault` to
+        `"*.debug=false;*.info=false;*.warning=false"` to suppress verbose Qt debug
+        and warning logs unless pre-set by the user. Standard Qt display/scaling
+        variables (such as `QT_QPA_PLATFORM`, `QT_SCALE_FACTOR`) are also honored by
+        `PyQt5`.
+"""
+
 import os
 import re
 import sys

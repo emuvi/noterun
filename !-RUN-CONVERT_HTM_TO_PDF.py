@@ -1,6 +1,41 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CONVERT_HTM_TO_PDF.py - Convert HTML (.htm / .html) Files to Individual PDFs
+
+Overview:
+    Scans the target directory (non-recursively) for `.htm` and `.html` files and
+    renders each one to an individual A3-format PDF using headless Chromium via
+    `playwright`. By default, existing `.pdf` files are preserved by generating
+    collision-safe output names (`<stem> (2).pdf`, `<stem> (3).pdf`, etc.). After
+    conversion, optionally deletes the processed HTML source files according to
+    `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to scan instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source HTML files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Callable Entry-Point Parameters:
+        main(force_overwrite: bool = False): When `True` (as invoked by
+            `!-RUN-CONVERT_HTM_TO_PDF_FORCE.py`), overwrites `<stem>.pdf` directly
+            unless multiple HTML files in the folder map to the same `.pdf` name.
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes source HTML files
+            automatically, `False` keeps them, `None` prompts the user
+            (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`. Standard Playwright variables (e.g.,
+    `PLAYWRIGHT_BROWSERS_PATH`) are honored by Playwright if set.
+"""
+
 import asyncio
 import logging
 import os

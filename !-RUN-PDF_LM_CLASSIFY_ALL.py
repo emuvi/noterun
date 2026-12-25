@@ -1,3 +1,40 @@
+"""
+!-RUN-PDF_LM_CLASSIFY_ALL.py - Batch Classify PDFs into Sibling Category Folders via LM Studio
+
+Overview:
+    Discovers all sibling folders inside the parent directory of the target folder
+    (excluding the target folder itself) as candidate document categories, samples
+    up to `PDF_LM_WORDS_SIZE` words across the start, middle, and end of every
+    eligible `.pdf` file in the target folder using `pypdf`, asks a local LM Studio
+    server (`lmstd`) to pick the best-matching category folder, matches the LLM's
+    answer (exact or accent-insensitive fuzzy score), and moves each PDF (together
+    with any companion sidecar files sharing the same base name) into that sibling
+    folder. Collisions are resolved with ` (2)`, ` (3)`, etc., and failed/unmatched
+    files are quarantined into `!-ERRORS` with a `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        CHECK_RAND_PREFIX (bool): When `True`, skips PDFs whose filenames start with
+            `"RAND"` (case-insensitive) (`default: False`).
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import glob
 import logging
 import os

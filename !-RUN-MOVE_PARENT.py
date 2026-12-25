@@ -1,6 +1,32 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-MOVE_PARENT.py - Move Eligible Files to the Parent Directory
+
+Overview:
+    Scans the target directory (non-recursively) and moves all eligible files into
+    its immediate parent directory. Directories, this script and its `.bat`
+    launcher, and any files starting with `!-` are skipped. Naming collisions in the
+    parent directory are resolved safely by appending ` (1)`, ` (2)`, etc. before
+    the file extension, with automatic retries on transient filesystem locks.
+    Aborts safely if the target directory is already a filesystem root.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the source
+            directory whose files will be moved to its parent directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import shutil
 import sys

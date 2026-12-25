@@ -1,3 +1,39 @@
+"""
+!-RUN-PDF_LM_ABOUT_DROP_PLUS.py - PyQt5 Drag-and-Drop PDF Summary Appender (`~`, LM Studio)
+
+Overview:
+    Opens a PyQt5 drag-and-drop window ("PDF Drop & Execute"). When `.pdf` files are
+    dropped onto the window (skipping any PDF whose filename already contains `'~'`),
+    samples up to `PDF_LM_WORDS_SIZE` words across the start, middle, and end of
+    each PDF via `pypdf`, queries a local LM Studio server (`lmstd`) for a concise
+    (<=100 character) summary in the document's language, applies phased `spaCy` +
+    `langdetect` abbreviation if needed, appends the summary separated by `'~'`
+    (`<OriginalBase>~<Summary>.pdf`), and moves the PDF (plus any companion sidecar
+    files sharing the same base name) into the parent directory of its source
+    folder. Collisions use ` (2)`, ` (3)`, etc., and failed files are moved to
+    `!-ERRORS` with a `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        Standard Qt `QApplication` arguments (passed via `sys.argv`), if any; no
+        custom script CLI flags.
+    Interactive Inputs:
+        PDF files dragged and dropped onto the PyQt5 GUI window.
+    Configuration Constants:
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    QT_LOGGING_RULES (str, optional): Set via `os.environ.setdefault` to
+        `"*.debug=false;*.info=false;*.warning=false"` unless pre-set by the user.
+"""
+
 import importlib
 import logging
 import os

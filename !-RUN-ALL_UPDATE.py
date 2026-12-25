@@ -1,6 +1,38 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-ALL_UPDATE.py - Update Locally Installed Noterun Scripts from GitHub
+
+Overview:
+    Scans the target working directory for existing `!-RUN*.py` and `!-RUN*.bat`
+    files, queries the GitHub Contents API for the `emuvi/noterun` repository, and
+    downloads updates only for scripts already present locally. Unlike
+    `!-RUN-ALL_LOAD.py`, it neither downloads missing scripts nor deletes local-only
+    `!-RUN*` files. Files already up to date (byte-for-byte identical) are skipped.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to update instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        REPO_API_URL (str): GitHub Contents API endpoint
+            (default: `"https://api.github.com/repos/emuvi/noterun/contents"`).
+        SCRIPT_PREFIX (str): Filename prefix filter for local and remote scripts
+            (default: `"!-RUN"`).
+        REQUEST_TIMEOUT (int): HTTP request timeout in seconds (default: `30`).
+        MAX_RETRIES (int): Maximum retry attempts for transient network or file I/O
+            failures (default: `3`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`. Standard `urllib` proxy variables (`HTTP_PROXY`,
+    `HTTPS_PROXY`, `NO_PROXY`) are respected if set.
+"""
+
 import urllib.request
 import urllib.error
 import json

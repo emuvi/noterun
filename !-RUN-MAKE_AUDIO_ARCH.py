@@ -1,6 +1,37 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-MAKE_AUDIO_ARCH.py - Compress Audio and Video Files into Voice-Optimized `.m4a` Archives
+
+Overview:
+    Scans the target directory (non-recursively) for common audio and video files
+    (excluding existing `.m4a` files so already-archived audio is untouched) and
+    converts each file via `ffmpeg` into a compact mono AAC `.m4a` archive (`16 kHz`
+    sample rate, `16 kbps` bitrate, video stripped with `-vn`), retrying with
+    error-tolerant stream flags (`-err_detect ignore_err -fflags +genpts`) if the
+    initial pass fails. Resolves output collisions with `<stem> (2).m4a`, `<stem> (3).m4a`,
+    etc., and optionally deletes converted source media files according to
+    `DELETE_ORIGIN_FILES`. Requires `ffmpeg` in `PATH`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source media files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted source files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    PATH: Used by the OS to locate the required external `ffmpeg` executable.
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import os
 import subprocess
 import sys

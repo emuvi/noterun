@@ -1,3 +1,41 @@
+"""
+!-RUN-PDF_LM_ABOUT_WATCH_PLUS.py - Continuously Watch Folder, Append LM Studio Summary (`~`), and Move to Parent
+
+Overview:
+    Continuously monitors the target directory (polling every 5 seconds when idle)
+    for `.pdf` files whose filenames do not already contain `'~'`. Samples up to
+    `PDF_LM_WORDS_SIZE` words across the start, middle, and end of each PDF using
+    `pypdf`, queries a local LM Studio server (`lmstd`) for a concise (<=100
+    character) summary in the document's language, applies phased `spaCy` +
+    `langdetect` abbreviation when needed, appends the sanitized summary separated
+    by `'~'` (`<OriginalBase>~<Summary>.pdf`), and moves the PDF (along with any
+    companion sidecar files sharing the same base name) into the parent directory.
+    Collisions use ` (2)`, ` (3)`, etc., and failed files are quarantined into
+    `!-ERRORS` with a `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the directory
+            to monitor instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        CHECK_RAND_PREFIX (bool): When `True`, ignores PDFs whose filenames start
+            with `"RAND"` (case-insensitive) (`default: False`).
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import glob
 import importlib
 import logging

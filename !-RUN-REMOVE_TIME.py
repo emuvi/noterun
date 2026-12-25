@@ -1,6 +1,32 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-REMOVE_TIME.py - Strip Leading Date/Time Prefixes from Filenames
+
+Overview:
+    Scans the target directory (non-recursively) and strips recognized leading
+    date/time prefixes (full or partial numeric formats and English/Portuguese
+    month-name dates) from eligible filenames while preserving any leading
+    `[ Prefix ] - ` tag and the rest of the filename. Skips files where removing the
+    timestamp would leave an empty stem, as well as `!-` prefixed files and `.py`,
+    `.url`, and `.lnk` files. Resolves collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import re
 import sys

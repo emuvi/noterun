@@ -1,6 +1,74 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CONVERT_EML_TO_PDF.py - Comprehensive RFC 5322 Email (.eml) to PDF Converter & Extractor
+
+Overview:
+    Scans the target directory (non-recursively) for `.eml` email files, parses the
+    complete MIME hierarchy, renders each email into a richly formatted PDF via
+    headless Chromium (`playwright`), and optionally extracts attachments to disk.
+    Generated PDFs can include summary headers, SPF/DKIM/DMARC/ARC authentication
+    verdicts, chronological `Received` delivery traces, isolated HTML and plain-text
+    bodies (with inline `cid:` and `Content-Location` data URIs and JavaScript
+    disabled), calendar/vCard/DSN special parts, recursively nested `message/rfc822`
+    emails, attachment metadata and previews (images, text, ZIP directory listings,
+    PDF page counts via `pypdf`, X.509/PKCS#7 S/MIME certificates via
+    `cryptography`), complete RFC 5322 headers, full MIME structure, and file
+    SHA-256 metadata. Naming collisions for PDFs and extracted attachments are
+    avoided with ` (2)`, ` (3)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to scan instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete source `.eml` files (only when
+          `DELETE_ORIGIN_FILES` is set to `None`).
+    Callable Entry-Point Parameters:
+        main(force_overwrite: bool = False): When `True`, writes directly to
+            `<stem>.pdf` (skipping conflicting multi-source collisions) instead of
+            generating suffixed ` (2).pdf` paths.
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted `.eml` files
+            automatically, `False` keeps them, `None` prompts (`default: True`).
+        EXTRACT_ATTACHMENTS (bool): Extract file attachments alongside the source
+            `.eml` (`default: True`).
+        EXTRACT_EMBEDDED_EMAIL_ATTACHMENTS (bool): Also extract attachments from
+            nested `message/rfc822` emails (`default: True`).
+        EXTRACT_INLINE_RESOURCES (bool): Also extract inline `cid:` resources to
+            disk (`default: False`).
+        PDF_FORMAT (str): Output paper format (`default: "A4"`).
+        PDF_MARGIN (Dict[str, str]): Top/right/bottom/left PDF margins
+            (`default: {"top": "12mm", "right": "12mm", "bottom": "15mm", "left": "12mm"}`).
+        PDF_PRINT_BACKGROUND (bool): Render CSS backgrounds (`default: True`).
+        PDF_DISPLAY_FOOTER (bool): Show filename and page numbers in PDF footer
+            (`default: True`).
+        PAGE_LOAD_TIMEOUT_MS (int): Playwright HTML load timeout in milliseconds
+            (`default: 20000`).
+        INCLUDE_PLAIN_TEXT_ALTERNATIVE, INCLUDE_SPECIAL_PARTS,
+        INCLUDE_EMBEDDED_MESSAGES, INCLUDE_ATTACHMENTS_DETAILS,
+        INCLUDE_ATTACHMENT_PREVIEWS, INCLUDE_DELIVERY_TRACE,
+        INCLUDE_MIME_STRUCTURE, INCLUDE_ALL_HEADERS, INCLUDE_FILE_METADATA (bool):
+            Toggle individual diagnostic/forensic sections in the rendered PDF
+            (all `default: True`).
+        MAX_EMBEDDED_EMAIL_DEPTH (int): Maximum recursion depth for nested emails
+            (`default: 5`).
+        MAX_TEXT_PREVIEW_CHARS (int): Character cap for inline text attachment
+            previews (`default: 200_000`).
+        MAX_IMAGE_PREVIEW_BYTES (int): Byte size cap for inline image previews
+            (`default: 15 * 1024 * 1024`).
+        MAX_ZIP_ENTRIES_DISPLAY (int): Maximum archive entries listed per ZIP
+            preview (`default: 500`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`. Standard Playwright variables (e.g.,
+    `PLAYWRIGHT_BROWSERS_PATH`) are honored by Playwright if set.
+"""
+
 import asyncio
 import base64
 import email

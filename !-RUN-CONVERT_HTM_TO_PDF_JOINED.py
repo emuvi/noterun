@@ -1,3 +1,34 @@
+"""
+!-RUN-CONVERT_HTM_TO_PDF_JOINED.py - Convert and Merge All HTML Files into a Single PDF
+
+Overview:
+    Recursively discovers all `.htm` and `.html` files in the target directory and
+    its subdirectories (`Path.rglob`), renders each page to a temporary sequential
+    A3 PDF via headless Chromium (`playwright`), merges all rendered pages in sorted
+    order into `all_html_joined.pdf` in the target root folder using `pypdf`, cleans
+    up the temporary directory, and optionally deletes the converted HTML source
+    files according to `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target root
+            directory instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source HTML files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes source HTML files
+            automatically, `False` keeps them, `None` prompts the user
+            (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`. Standard Playwright variables (e.g.,
+    `PLAYWRIGHT_BROWSERS_PATH`) are honored by Playwright if set.
+"""
+
 import asyncio
 import logging
 import os

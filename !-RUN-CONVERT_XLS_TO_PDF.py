@@ -1,3 +1,47 @@
+"""
+!-RUN-CONVERT_XLS_TO_PDF.py - Convert Spreadsheets and CSV Files to Dynamic-Page PDFs
+
+Overview:
+    Scans the target directory (non-recursively) for spreadsheet and tabular files
+    (`.xls`, `.xlsx`, `.xlsm`, `.ods`, `.odf`, `.csv`), reads all sheets via
+    `pandas` (with automatic engine fallbacks across `openpyxl`, `xlrd`, and `odf`,
+    plus irregular-row CSV recovery that pads missing fields and preserves extra
+    columns without dropping data), dynamically sizes each PDF page to fit its table
+    columns and rows using `fpdf2`, and writes `<stem>.pdf`. Skips files whose `.pdf`
+    output already exists, writes `<stem>.log` on errors, and optionally deletes
+    converted source files according to `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source spreadsheet/CSV files
+          (when `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        SUPPORTED_EXTENSIONS (Tuple[str, ...]): File extensions to convert
+            (`default: ('.xls', '.xlsx', '.xlsm', '.ods', '.odf', '.csv')`).
+        MAX_COLUMN_WIDTH (int): Maximum rendered column width in millimeters
+            (`default: 200`).
+        BASE_CHAR_WIDTH_MM (float): Estimated width per character in millimeters
+            (`default: 2.5`).
+        CELL_MARGIN_MM (int): Extra horizontal cell padding in millimeters
+            (`default: 4`).
+        FONT_ARIAL_REGULAR (str): Path to Windows Arial TrueType font for full
+            Unicode rendering (`default: "C:\\\\Windows\\\\Fonts\\\\arial.ttf"`,
+            falling back to built-in `helvetica`).
+        FONT_ARIAL_BOLD (str): Path to Windows Arial Bold TrueType font
+            (`default: "C:\\\\Windows\\\\Fonts\\\\arialbd.ttf"`).
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted source files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import time

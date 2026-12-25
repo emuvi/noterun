@@ -1,3 +1,40 @@
+"""
+!-RUN-PDF_LM_ABOUT_WATCH.py - Continuously Watch Folder, Summarize PDFs via LM Studio, and Move to Parent
+
+Overview:
+    Continuously monitors the target directory (polling every 5 seconds when idle)
+    for `.pdf` files, extracts up to `PDF_LM_WORDS_SIZE` words evenly across the
+    start, middle, and end of each PDF using `pypdf`, queries a local LM Studio
+    server (`lmstd`) for a concise (<=100 character) summary in the document's
+    language, applies phased `spaCy` + `langdetect` POS abbreviation when needed,
+    replaces the filename with `<Summary>.pdf`, and moves the PDF (together with any
+    companion sidecar files sharing the same base name) into the parent directory.
+    Collisions are resolved with ` (2)`, ` (3)`, etc., and failed files are moved to
+    `!-ERRORS` with a `.log` trace so monitoring never loops endlessly.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the directory
+            to monitor instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        CHECK_RAND_PREFIX (bool): When `True`, ignores PDFs whose filenames start
+            with `"RAND"` (case-insensitive) (`default: False`).
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import glob
 import importlib
 import logging

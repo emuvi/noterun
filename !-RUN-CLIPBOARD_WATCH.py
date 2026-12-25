@@ -1,6 +1,45 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CLIPBOARD_WATCH.py - Continuously Monitor Clipboard, Transform/Extract via Regex, and Save
+
+Overview:
+    Continuously polls the system clipboard every second using `pyperclip` (ignoring
+    the initial clipboard text present at startup and any previously seen text).
+    Whenever new non-empty text is copied, optionally applies a sequence of regex
+    replacements (`REGEX_REPLACEMENTS`) and/or regex extraction patterns
+    (`REGEX_SEARCHES`, defaulting to `http`/`https` URL extraction), and writes
+    non-empty results to collision-safe UTF-8 files named `cliproc_001.txt`,
+    `cliproc_002.txt`, etc. in the current working directory until stopped with
+    `Ctrl+C`.
+
+Parameters:
+    Command-Line Arguments:
+        None.
+    Interactive Prompts:
+        None (runs continuously until interrupted via `Ctrl+C`).
+    Configuration Constants:
+        ENABLE_REPLACEMENTS (bool): Apply `REGEX_REPLACEMENTS` rules to new
+            clipboard text (`default: True`).
+        ENABLE_SEARCH (bool): Filter text down to matches of `REGEX_SEARCHES`
+            (`default: True`).
+        REGEX_REPLACEMENTS (List[Tuple[str, str]]): Ordered `(pattern, replacement)`
+            regex substitution rules (`default`: trims outer whitespace and collapses
+            repeated spaces).
+        REGEX_SEARCHES (List[str]): Regex patterns extracted via `re.findall`
+            (`default: [r"https?://[^\\s]+"]`).
+        SEARCH_SEPARATOR (str): Delimiter joining extracted search matches
+            (`default: "\\n"`).
+        OUTPUT_FILENAME_BASE (str): Base prefix for saved output files
+            (`default: "cliproc"`).
+        OUTPUT_FILE_EXTENSION (str): File extension for saved output files
+            (`default: ".txt"`).
+
+Environment Variables:
+    None.
+"""
+
 import os
 import sys
 import time

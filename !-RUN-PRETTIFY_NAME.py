@@ -1,6 +1,37 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-PRETTIFY_NAME.py - Smart NLP Title-Casing and Abbreviation of Filenames
+
+Overview:
+    Scans the target directory (non-recursively) and reformats eligible filenames
+    with clean spacing (splitting CamelCase and replacing underscores with spaces),
+    language-aware title-casing via `langdetect` and `spaCy` part-of-speech tagging
+    (capitalizing nouns, proper nouns, verbs, adjectives, and adverbs while keeping
+    function words lowercase and capitalizing the first character; falls back to a
+    built-in Portuguese/English minor-word list if `spaCy` is unavailable), and
+    phased POS-based abbreviation when the formatted name exceeds 100 characters
+    (hard-capped at 120 characters). Preserves leading `[ Prefix ] - ` tags and
+    recognized date/time prefixes intact, handles case-only renames safely on
+    Windows via a temporary `.noterun_tmp` hop, and skips `!` or `_` prefixed files
+    and `.py`/`.url`/`.lnk` files.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import re

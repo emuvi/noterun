@@ -1,6 +1,35 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_TIME_AND_REPLACE_SUBS.py - Recursively Standardize Timestamp and Apply Replacements
+
+Overview:
+    Recursively traverses the target directory and all subdirectories (`os.walk`),
+    standardizes each eligible file's leading timestamp to `YYYY.MM.DD-HH.MM.SS`
+    (preserving any `[ Prefix ] - ` tag and parsing existing date prefixes or file
+    modification metadata), and applies the configured literal/regex `REPLACEMENTS`
+    rules to the filename stem. Falls back to `"Unnamed_File"` if the stem becomes
+    empty, skips `!-` and `_` prefixed files and `.py`/`.url`/`.lnk` files, and
+    resolves collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the root
+            directory to process recursively instead of using the current directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        REPLACEMENTS (List[Tuple[str, str, bool]]): Ordered list of
+            `(pattern, replacement, is_regex)` rules applied to each filename stem
+            (default: `[]`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import datetime

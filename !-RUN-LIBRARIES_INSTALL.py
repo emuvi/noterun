@@ -1,3 +1,32 @@
+"""
+!-RUN-LIBRARIES_INSTALL.py - Bootstrap Python Packages, spaCy Models, and Playwright
+
+Overview:
+    Installs and updates all third-party dependencies used across the Noterun suite
+    using the active Python interpreter (`sys.executable`):
+      1. Upgrades `pip` (continues gracefully if upgrading `pip` fails).
+      2. Installs core Python libraries (`pip-system-certs`, `PyQt5`, `pypdf`,
+         `lmstd`, `click`, `spacy`, `pyperclip`, `langdetect`, `playwright`,
+         `Pillow`, `pandas`, `fpdf2`, `openpyxl`, `xlrd`, `odfpy`, `cryptography`,
+         `pywin32`), retrying with `--no-cache-dir` on initial failure.
+      3. Downloads 10 `spaCy` NLP models (`de`, `el`, `en`, `es`, `fr`, `it`, `nl`,
+         `pt`, `ru`, and multilingual `xx_ent_wiki_sm`).
+      4. Installs Playwright's Chromium headless browser binary.
+
+Parameters:
+    Command-Line Arguments:
+        None.
+    Interactive Prompts:
+        None.
+    Configuration Constants:
+        None (package and model lists are defined inside `install_packages()`).
+
+Environment Variables:
+    None directly read by the script. Subprocesses inherit the current process
+    environment, so standard `pip` (`PIP_*`, `HTTP_PROXY`, `HTTPS_PROXY`) and
+    Playwright (`PLAYWRIGHT_BROWSERS_PATH`) environment variables are honored if set.
+"""
+
 import subprocess
 import sys
 

@@ -1,3 +1,32 @@
+"""
+!-RUN-LIST_ALL_DEMANDS.py - Generate Deduplicated Summary Report of Demand PDFs
+
+Overview:
+    Scans the target directory (non-recursively) for `.pdf` files matching the
+    demand naming convention `<Timestamp> - <DemandNumber> - <Title>.pdf` (supporting
+    `YYYY.MM` through `YYYY.MM.DD-HH.MM.SS` timestamps), keeps only the record with
+    the most recent timestamp for each unique demand number, sorts the deduplicated
+    demands in descending order by demand number and timestamp, and writes the
+    summary list to `!-LIST_ALL_DEMANDS.txt` in UTF-8 encoding.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to scan instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        OUTPUT_FILENAME (str): Name of the generated UTF-8 summary text file
+            (`default: "!-LIST_ALL_DEMANDS.txt"`).
+        FILENAME_PATTERN (re.Pattern): Compiled regular expression matching
+            `<Timestamp> - <Number> - <Title>.pdf`.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import re
 import sys

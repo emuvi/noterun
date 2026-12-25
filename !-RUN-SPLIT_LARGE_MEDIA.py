@@ -1,6 +1,40 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-SPLIT_LARGE_MEDIA.py - Split Oversized MP3/MP4 Media Files into Two Equal Halves
+
+Overview:
+    Scans the target directory (non-recursively) for `.mp4` and `.mp3` files
+    (skipping `!-` prefixed files) whose size exceeds `MAX_SIZE` (default: 180 MB),
+    queries their duration via `ffprobe`, and splits each oversized file at its
+    midpoint into `<stem>_part1<ext>` and `<stem>_part2<ext>` using `ffmpeg` stream
+    copy (`-c copy`), automatically falling back to re-encoding if stream copy
+    fails. Optionally deletes the original oversized media files after verified
+    splitting according to `DELETE_ORIGIN_FILES`. Requires `ffmpeg` and `ffprobe`
+    in the system `PATH`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete split origin media files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes split source files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+        MAX_SIZE (int): Maximum allowed file size in bytes before triggering a
+            midpoint split (`default: 180 * 1024 * 1024`, i.e., 180 MB).
+
+Environment Variables:
+    PATH: Used by the OS to locate the required external `ffmpeg` and `ffprobe`
+        executables.
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import os
 import subprocess
 import sys

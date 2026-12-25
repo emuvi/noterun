@@ -1,6 +1,32 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-UPDATE_MTIME.py - Update File Access and Modification Timestamps to Now
+
+Overview:
+    Scans the target directory (non-recursively) and updates both the access time
+    (`atime`) and modification time (`mtime`) of every eligible file to the current
+    system time via `os.utime(filepath, None)`. Automatically clears Windows
+    read-only attributes (`stat.S_IWRITE | stat.S_IREAD`) and retries if a
+    `PermissionError` occurs. Skips directories, `!-` and `_` prefixed files, and
+    `.py`, `.url`, and `.lnk` files.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import stat
 import sys

@@ -1,3 +1,34 @@
+"""
+!-RUN-LH2MM.py - Convert Numbered Hierarchical Outlines (.lh) to Freeplane Mind Maps (.mm)
+
+Overview:
+    Scans the target directory (non-recursively) for `.lh` text files containing
+    dot-numbered hierarchical outlines (e.g., `1 Root`, `1.1 Topic`, `1.1.1 Subtopic`,
+    ignoring blank lines and `#` comments), builds a styled Freeplane 1.12.15 XML
+    mind map with automatic alternating left/right first-level branches and a sober
+    color palette per depth level, and saves `<stem>.mm` in UTF-8 encoding. Reads
+    source files with automatic encoding fallbacks (`utf-8`, `utf-8-sig`, `cp1252`,
+    `latin-1`) and optionally deletes converted `.lh` files according to
+    `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source `.lh` files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted `.lh` files
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import re
 import sys

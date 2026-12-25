@@ -1,3 +1,44 @@
+"""
+!-RUN-PDF_LM_CATALOG_ALL.py - Batch Extract Bibliographic Metadata via LM Studio and Rename/Move PDFs
+
+Overview:
+    Processes all `.pdf` files in the target directory in a single batch run:
+    samples up to `PDF_LM_WORDS_SIZE` words across the start, middle, and end of
+    each PDF via `pypdf`, queries a local LM Studio server (`lmstd`) in one JSON
+    call to extract `Author`, `Series`, `Volume`, `Title`, `Subtitle`, and `Edition`,
+    deduplicates overlapping phrases across fields, formats and progressively
+    abbreviates fields (to <=180 characters) using `langdetect` and `spaCy` POS
+    tagging into:
+        `<Author> ~ { <Series> } [ <Volume> ] <Title> - <Subtitle> ( <Edition> ).pdf`
+    (omitting empty components), and moves the renamed PDF (plus any companion
+    sidecar files sharing the same base name) into the parent directory. Collisions
+    use ` (2)`, ` (3)`, etc., and unreadable/erroring files are moved to `!-ERRORS`
+    with a `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        FIELD_PROMPTS (Dict[str, str]): Per-field extraction rules sent to the LLM
+            for `"Author"`, `"Series"`, `"Volume"`, `"Title"`, `"Subtitle"`, and
+            `"Edition"`.
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import difflib
 import glob
 import importlib

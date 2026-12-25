@@ -1,6 +1,36 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_PREFIX_TIME.py - Prepend Custom Prefix and Standardized Timestamp to Filenames
+
+Overview:
+    Prompts the user for a custom prefix string and renames eligible files in the
+    target directory (non-recursively) using the format:
+        `[ <Prefix> ] - YYYY.MM.DD-HH.MM.SS - <OriginalName>`
+    Files already carrying `[ ... ] - YYYY.MM.DD-HH.MM.SS` are skipped; files with
+    an existing `[ ... ] - ` prefix keep that prefix while having their timestamp
+    standardized from parsed filename dates (including English/Portuguese month
+    names) or file modification metadata. Skips `!-` and `_` prefixed files and
+    `.py`, `.url`, and `.lnk` files, resolving collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Custom prefix string (`"Enter the string to use as prefix: "`); characters
+          invalid in Windows filenames are stripped automatically.
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import datetime

@@ -1,6 +1,42 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CONVERT_PDF_TO_TXT.py - Extract Text from PDFs into UTF-8 `.txt` Files
+
+Overview:
+    Scans the target directory (non-recursively) for `.pdf` files, extracts and
+    normalizes text from every page using `pypdf` (attempting empty-password
+    decryption when encrypted), joins page texts with `PAGE_SEPARATOR`, and writes
+    `<stem>.txt` in UTF-8 encoding. Skips any PDF whose `.txt` output already exists
+    or that contains no extractable text (e.g., scanned image-only PDFs). Writes a
+    `<stem>.log` diagnostic file if extraction fails, and optionally deletes
+    converted source PDFs according to `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source PDF files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        SUPPORTED_EXTENSIONS (Tuple[str, ...]): File extensions to scan
+            (`default: (".pdf",)`).
+        OUTPUT_ENCODING (str): Encoding used for output `.txt` files
+            (`default: "utf-8"`).
+        PAGE_SEPARATOR (str): Delimiter inserted between extracted pages
+            (`default: "\\n\\n"`).
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted source PDFs
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import logging
 import os
 import re

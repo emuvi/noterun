@@ -1,6 +1,32 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-REMOVE_PREFIX.py - Strip Custom Bracketed Prefixes from Filenames
+
+Overview:
+    Scans the target directory (non-recursively) and strips leading custom prefixes
+    formatted as `[ <Prefix> ] - ` (added by `!-RUN-RENAME_BY_PREFIX_TIME*` or
+    `!-RUN-RENAME_BY_PREFIX_INDEX*`) while preserving any following index,
+    timestamp, and original filename. Skips files without a `[ ... ] - ` prefix,
+    files where removing the prefix would leave no filename, `!-` prefixed files,
+    and `.py`, `.url`, and `.lnk` files. Resolves collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import re
 import sys

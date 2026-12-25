@@ -1,6 +1,37 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_PREFIX_INDEX.py - Prepend Custom Prefix and Sequential Numeric Index
+
+Overview:
+    Prompts the user for a custom prefix string, scans the target directory
+    (non-recursively), sorts eligible files by modification time (oldest first),
+    detects the highest existing `[ ... ] - NNN - ` index, and renames unprefixed
+    files into:
+        `[ <Prefix> ] - <Index> - <OriginalName>`
+    starting at `max_existing_index + 1`. Skips files already matching the
+    prefix-index pattern, `!-` and `_` prefixed files, and `.py`, `.url`, and `.lnk`
+    files. Resolves collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Custom prefix string (`"Enter the string to use as prefix: "`); characters
+          invalid in Windows filenames are stripped automatically.
+    Configuration Constants:
+        INDEX_PADDING (int): Number of zero-padded digits in the sequential index
+            (default: `3`, producing `001`, `002`, etc.).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import re

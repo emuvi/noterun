@@ -1,17 +1,50 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-!-RUN-LIST_USER_CERTIFICATES.py
+!-RUN-LIST_USER_CERTIFICATES.py - Inspect and Export Windows Digital Certificates (ICP-Brasil)
 
-Script para listar, inspecionar e exibir todos os certificados digitais do usuário
-instalados no repositório de certificados do Windows (CurrentUser\\MY / Pessoal).
+Overview:
+    Reads, parses, and displays digital X.509 certificates installed in a Windows
+    certificate store (defaulting to `MY` / Personal) using Python's `ssl.enum_certificates`
+    and `cryptography`. Decodes ICP-Brasil Pessoa Física (e-CPF, OID `2.16.76.1.3.1`)
+    and Pessoa Jurídica (e-CNPJ, OIDs `2.16.76.1.3.2/3/4/7`) extensions—exposing
+    holder name, CPF, CNPJ, birth date, RG, NIS/PIS/PASEP, issuer CA, validity
+    status (`VALID`, `EXPIRING`, `EXPIRED`), A1/A3 heuristic type, serial numbers,
+    SHA-1/SHA-256 thumbprints, key usage, and EKU. Supports search/validity filters,
+    plain-text or JSON report export, and an interactive terminal inspection menu
+    when launched directly without CLI flags.
 
-Recursos:
-- Exibe titular, CPF, CNPJ, emissor (AC), validade, status, número de série, thumbprints.
-- Reconhece dados e padrões ICP-Brasil (e-CPF, e-CNPJ, A1/A3, data de nascimento, RG, e-mail).
-- Resumo visual de status (Válido, Expirando em breve, Expirado).
-- Suporte a filtros de busca e opções de exportação de relatório (.txt ou .json).
-- Execução direta com menu interativo e suporte a argumentos via linha de comando.
+Parameters:
+    Command-Line Arguments:
+        -h, --help: Show CLI help message and exit.
+        -s, --store <NAME>: Windows certificate store name to inspect
+            (`default: "MY"`; other examples: `"Root"`, `"CA"`, `"Trust"`).
+        -f, --filter <TERM>: Case-insensitive substring filter matched against CN,
+            CPF, CNPJ, issuer CN, hex serial number, SHA-1 thumbprint, and emails.
+        --valid-only: Display only non-expired (`VALID` or `EXPIRING`) certificates.
+        --expired-only: Display only `EXPIRED` certificates.
+        -d, --detailed: Show full details (SHA-256 thumbprint, Distinguished Names,
+            Key Usage, Extended Key Usage) in the initial card listing.
+        -e, --export [PATH]: Export the filtered report to `PATH` (`.json` exports
+            structured JSON; any other extension exports formatted text; omitting
+            `PATH` defaults to `"!-RELATORIO_CERTIFICADOS.txt"`).
+        --json: Print the filtered certificates as structured JSON to stdout and exit.
+        --no-color: Disable ANSI terminal colors in output.
+        --no-interactive: Do not open the interactive menu even when invoked with no
+            command-line arguments.
+    Interactive Menu Options (when invoked with no CLI arguments and without `--no-interactive`):
+        - `<1..N>`: View full details of certificate `#N`.
+        - `e`: Export text report to `!-RELATORIO_CERTIFICADOS.txt`.
+        - `j`: Export JSON report to `!-RELATORIO_CERTIFICADOS.json`.
+        - `l`: Re-list summary cards for all certificates.
+        - `0` / `s` / `q`: Exit.
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script (`getpass.getuser()` may consult standard OS
+    username variables such as `USERNAME` / `USER` when displaying the active user
+    in the report header).
 """
 
 import argparse

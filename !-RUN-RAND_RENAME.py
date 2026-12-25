@@ -1,3 +1,30 @@
+"""
+!-RUN-RAND_RENAME.py - Randomly Rename PDF Files with a `RAND ` Prefix
+
+Overview:
+    Asks for explicit `"yes"` confirmation and renames every eligible `.pdf` file in
+    the target directory (non-recursively, skipping `!-` prefixed files) to
+    `RAND <18-character uppercase alphanumeric string>.pdf`, ensuring uniqueness so
+    no existing file is overwritten. Useful for anonymizing or staging PDFs prior to
+    automated LLM cataloging/classification workflows.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation prompt (`"Do you want to proceed with random renaming all files in ...? (yes/no): "`);
+          proceeds only when the user enters `"yes"`.
+    Configuration Constants:
+        None (random token length defaults to `18` in `get_random_name(length=18)`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import random
 import string

@@ -1,3 +1,40 @@
+"""
+!-RUN-PDF_LM_ABOUT_ALL.py - Batch Summarize PDFs via LM Studio and Rename/Move to Parent
+
+Overview:
+    Processes all `.pdf` files in the target directory in a single batch run:
+    samples up to `PDF_LM_WORDS_SIZE` words evenly across the start, middle, and end
+    of each PDF using `pypdf`, queries a local LM Studio server (`lmstd`) for a
+    concise (<=100 character) summary in the document's own language, applies
+    phased `spaCy` + `langdetect` POS-based abbreviation if needed, sanitizes the
+    summary into a valid filename, and moves/renames the PDF (plus any companion
+    sidecar files sharing the same base name) into the parent directory. Collisions
+    are resolved with ` (2)`, ` (3)`, etc. Unreadable or failed files (and their
+    sidecars) are quarantined into `!-ERRORS` with a detailed `.log` trace.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size across
+            start/middle/end of each PDF when `PDF_LM_WORDS_SIZE` is unset or
+            invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer (supports `_`, `.`, `,`, or
+        space thousands separators) overriding the maximum number of words extracted
+        from each PDF (`default: "48000"`).
+    Standard OS environment variables referenced inside a path entered at the
+    `--ask-dir` prompt are also expanded via `os.path.expandvars()`.
+"""
+
 import importlib
 import logging
 import os

@@ -1,6 +1,37 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_TIME_AND_REPLACE.py - Standardize Timestamp Prefix and Apply Text/Regex Replacements
+
+Overview:
+    Scans the target directory (non-recursively), standardizes each eligible file's
+    leading timestamp to `YYYY.MM.DD-HH.MM.SS` (preserving any `[ Prefix ] - ` tag
+    and parsing existing numeric or English/Portuguese named-month dates or file
+    modification metadata), and applies an ordered list of literal or regular-expression
+    replacements (`REPLACEMENTS`) to the base filename (excluding timestamp and
+    extension). Falls back to `"Unnamed_File"` if replacements leave the stem empty,
+    skips `!-` and `_` prefixed files and `.py`/`.url`/`.lnk` files, and resolves
+    naming collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        REPLACEMENTS (List[Tuple[str, str, bool]]): Ordered list of
+            `(pattern, replacement, is_regex)` rules applied to the filename stem
+            (default: `[]`). When `is_regex` is `True`, `re.sub` is used; otherwise
+            literal `str.replace` is applied.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import datetime

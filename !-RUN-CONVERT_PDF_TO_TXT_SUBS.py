@@ -1,6 +1,41 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-CONVERT_PDF_TO_TXT_SUBS.py - Recursively Extract Text from PDFs into UTF-8 `.txt` Files
+
+Overview:
+    Recursively traverses the target directory and all subdirectories (`os.walk`)
+    for `.pdf` files, extracts and normalizes text from all pages using `pypdf`, and
+    saves `<stem>.txt` next to each PDF in UTF-8 encoding. Skips PDFs whose `.txt`
+    counterpart already exists or that contain no extractable text, writes per-file
+    `<stem>.log` error reports on failure, and optionally deletes converted source
+    PDFs according to `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the root
+            directory to process recursively instead of using the current directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete converted source PDF files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        SUPPORTED_EXTENSIONS (Tuple[str, ...]): File extensions to scan
+            (`default: (".pdf",)`).
+        OUTPUT_ENCODING (str): Encoding used for output `.txt` files
+            (`default: "utf-8"`).
+        PAGE_SEPARATOR (str): Delimiter inserted between extracted pages
+            (`default: "\\n\\n"`).
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes converted source PDFs
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import logging
 import os
 import re

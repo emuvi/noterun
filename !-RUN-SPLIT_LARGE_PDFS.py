@@ -1,6 +1,41 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-SPLIT_LARGE_PDFS.py - Split Oversized PDF Files into Size-Bounded Sequential Parts
+
+Overview:
+    Scans the target directory (non-recursively) for `.pdf` files (skipping `!-` and
+    `_` prefixed files) at or above `MAX_SIZE_MB` (default: 20 MB), and splits each
+    large multi-page PDF in page order into sequential parts named
+    `<stem> (001).pdf`, `<stem> (002).pdf`, etc. using `pypdf`. Adaptively searches
+    page ranges in memory so each chunk approaches `MAX_SIZE_MB * TARGET_PERCENTAGE`
+    without exceeding `MAX_SIZE_MB` (unless a single page alone exceeds the limit).
+    Verifies total page counts, cleans up partial outputs on failure, and optionally
+    deletes split source PDFs according to `DELETE_ORIGIN_FILES`.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Confirmation (`Y/N`) to delete split origin PDF files (when
+          `DELETE_ORIGIN_FILES` is `None`).
+    Configuration Constants:
+        MAX_SIZE_MB (int | float): Maximum size threshold in megabytes per generated
+            PDF part (`default: 20`).
+        TARGET_PERCENTAGE (float): Target fill ratio of `MAX_SIZE_MB` for each chunk
+            before starting the next part (`default: 0.95`, i.e., 95%).
+        DELETE_ORIGIN_FILES (Optional[bool]): `True` deletes split source PDFs
+            automatically, `False` keeps them, `None` prompts (`default: None`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import io
 import logging
 import os

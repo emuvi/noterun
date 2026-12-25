@@ -4,6 +4,45 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
+!-RUN-CONVERT_DOCX_TO_SEI.py - Convert Word (.docx) Documents to SEI-Styled HTML
+
+Overview:
+    Converts Microsoft Word (`.docx`) documents into HTML formatted with 39 official
+    SEI editor CSS classes following the Brazilian Presidency's Manual of Official
+    Writing (Manual de Redação da Presidência da República). Automatically detects
+    heading hierarchies (`Heading 1-5` / `Título 1-5` -> `Item_Nivel1..5`), falls
+    back to numbered paragraphs (`Paragrafo_Numerado_Nivel1`) for flat documents
+    such as ofícios and circulares, formats tables, block quotes, lettered alíneas,
+    Roman-numeral incisos, subjects (`ASSUNTO`), dates, closings, and signatures.
+    When invoked without positional file arguments, batch-converts all `.docx` files
+    (excluding temporary `~$*` lock files) in the target folder. Requires
+    `python-docx`.
+
+Parameters:
+    Command-Line Arguments:
+        -h, --help: Prints usage help and exits.
+        --ask-dir: Optional flag. Prompts interactively on stdin for the working
+            directory before batch processing or resolving relative file paths.
+        <input.docx>: Optional first positional argument specifying a single Word
+            document to convert. If omitted, all `.docx` files in the active target
+            directory are converted to `<stem>.html`.
+        [output.html]: Optional second positional argument specifying the output
+            HTML file path when converting a single document (defaults to the input
+            path with an `.html` extension).
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Classes / Attributes:
+        ConfiguracaoSEI: Central dataclass defining `ESTILO_MAPEAMENTO`,
+            `RECUO_CORPO` (`"2.5cm"`), `RECUO_CITACAO` (`"160px"`),
+            `ESPAÇAMENTO_PARAGRAFO` (`"6pt"`), `FONTE_CORPO` (`"Calibri"`),
+            `TAMANHO_CORPO` (`"12pt"`), `TAMANHO_CITACAO` (`"11pt"`),
+            `TAMANHO_RODAPE` (`"10pt"`), and `NUMERAR_A_PARTIR_DE` (`3`).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+
 ════════════════════════════════════════════════════════════════════════════════
  CONVERSOR DOCX → HTML COM ESTILOS SEI - VERSÃO 1.1 COM HIERARQUIA DE TÍTULOS
 ════════════════════════════════════════════════════════════════════════════════

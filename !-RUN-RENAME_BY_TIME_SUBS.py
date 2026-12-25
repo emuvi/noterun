@@ -1,6 +1,33 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_TIME_SUBS.py - Recursively Standardize Filenames with a Leading Timestamp
+
+Overview:
+    Recursively traverses the target directory and all subdirectories (`os.walk`) to
+    rename eligible files so they begin with a standardized `YYYY.MM.DD-HH.MM.SS`
+    timestamp (preserving any existing `[ Prefix ] - ` tag at the front). Parses
+    existing full or partial date/time prefixes (including English and Portuguese
+    month names), fills in missing components from the file's filesystem timestamp,
+    or falls back to the file's modification time. Skips `!-` and `_` prefixed files
+    and `.py`, `.url`, and `.lnk` files, resolving collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the root
+            directory to process recursively instead of using the current directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import datetime

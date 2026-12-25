@@ -1,3 +1,43 @@
+"""
+!-RUN-PDF_LM_CATALOG_DROP.py - PyQt5 Drag-and-Drop PDF Bibliographic Cataloger (LM Studio)
+
+Overview:
+    Opens a PyQt5 drag-and-drop window ("PDF Catalog Drop & Execute"). When `.pdf`
+    files are dropped onto the window, extracts up to `PDF_LM_WORDS_SIZE` words
+    across the start, middle, and end of each PDF via `pypdf`, queries a local LM
+    Studio server (`lmstd`) in a single JSON call for `Author`, `Series`, `Volume`,
+    `Title`, `Subtitle`, and `Edition`, removes repetitive phrases across fields,
+    applies `langdetect` + `spaCy` title-casing and progressive POS abbreviation
+    (<=180 characters) into
+    `<Author> ~ { <Series> } [ <Volume> ] <Title> - <Subtitle> ( <Edition> ).pdf`,
+    and moves the renamed PDF (plus any companion sidecar files sharing the same
+    base name) into the parent directory of its source folder. Collisions use
+    ` (2)`, ` (3)`, etc., and failed files are moved to `!-ERRORS` with a `.log`
+    trace.
+
+Parameters:
+    Command-Line Arguments:
+        Standard Qt `QApplication` arguments (passed via `sys.argv`), if any; no
+        custom script CLI flags.
+    Interactive Inputs:
+        PDF files dragged and dropped onto the PyQt5 GUI window.
+    Configuration Constants:
+        FIELD_PROMPTS (Dict[str, str]): Per-field extraction rules for `"Author"`,
+            `"Series"`, `"Volume"`, `"Title"`, `"Subtitle"`, and `"Edition"`.
+        DEFAULT_PDF_LM_WORDS_SIZE (int): Default maximum word sample size per PDF
+            when `PDF_LM_WORDS_SIZE` is unset or invalid (`default: 48000`).
+
+Environment Variables:
+    LMSTD_HOST (str, optional): Base URL of the LM Studio server
+        (`default: "http://localhost:1234"`).
+    LMSTD_APIKEY (str, optional): API bearer token for LM Studio authentication
+        (`default: None`).
+    PDF_LM_WORDS_SIZE (str, optional): Positive integer overriding the maximum
+        number of words sampled from each PDF (`default: "48000"`).
+    QT_LOGGING_RULES (str, optional): Set via `os.environ.setdefault` to
+        `"*.debug=false;*.info=false;*.warning=false"` unless pre-set by the user.
+"""
+
 import difflib
 import glob
 import importlib

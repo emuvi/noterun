@@ -1,6 +1,35 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-RENAME_BY_TIME.py - Standardize Filenames with a Leading Timestamp
+
+Overview:
+    Scans the target directory (non-recursively) and renames eligible files so they
+    begin with a standardized `YYYY.MM.DD-HH.MM.SS` timestamp (preserving any
+    existing `[ Prefix ] - ` tag at the very front). Recognizes full and partial
+    date/time prefixes already present in the filename (including numeric ISO/BR
+    formats and English/Portuguese month names), completes any missing date/time
+    components from the file's filesystem modification/creation timestamp, or falls
+    back entirely to the file's modification timestamp when no date prefix is found.
+    Skips `!-` and `_` prefixed files as well as `.py`, `.url`, and `.lnk` files,
+    and resolves collisions by appending ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the target
+            directory to process instead of using the current working directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import calendar
 import os
 import datetime

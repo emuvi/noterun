@@ -1,6 +1,34 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-REMOVE_OLD_UNDERSCORES_SUBS.py - Recursively Remove Single Leading Underscore from Aged Files
+
+Overview:
+    Recursively traverses the target directory and all subdirectories (`os.walk`) to
+    find files starting with a single leading underscore (`_`) and removes that
+    underscore (and any spaces immediately after it) when the file's `mtime` is
+    older than `MIN_DAYS_WITHOUT_MODIFICATION` days. Ignores files starting with two
+    or more underscores (`__*`), `!-` prefixed files, and `.py`, `.url`, and `.lnk`
+    files. Resolves naming collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the root
+            directory to process recursively instead of using the current directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        MIN_DAYS_WITHOUT_MODIFICATION (int | float): Minimum number of days without
+            modification before stripping the leading underscore (default: `7`;
+            supports integer or decimal values).
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import time

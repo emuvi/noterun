@@ -1,3 +1,41 @@
+"""
+!-RUN-HOURLY_SCRIPTS.py - Sequential Hourly Script Scheduler and Error Logger
+
+Overview:
+    Executes a configured list of Python (`.py`) or Windows batch (`.bat`/`.cmd`)
+    scripts sequentially immediately on startup and repeats the cycle every hour
+    until interrupted (`Ctrl+C`). Each script runs in an isolated subprocess with
+    its own directory as the working directory and `stdin` closed (`DEVNULL`).
+    Whenever a script exits with a non-zero status code or writes to `stderr`, a
+    timestamped error report (`!-RUN-HOURLY_SCRIPTS-errors_YYYY-MM-DD_HH-MM-SS.log`)
+    is lazily created in `BASE_DIR`.
+
+Parameters:
+    Command-Line Arguments:
+        None.
+    Interactive Prompts:
+        None (child processes run non-interactively with `stdin=subprocess.DEVNULL`).
+    Configuration Constants:
+        SCRIPTS (List[str]): Ordered list of relative or absolute paths to `.py`,
+            `.bat`, or `.cmd` scripts to run every cycle (default: `[]`). Relative
+            paths are resolved against the current working directory first, then
+            `BASE_DIR`.
+        BASE_DIR (str): Directory containing this scheduler script; used as fallback
+            lookup root and default output directory for cycle error logs.
+        ERROR_LOG_PREFIX (str): Filename prefix for cycle error log files
+            (default: `"!-RUN-HOURLY_SCRIPTS-errors_"`).
+        ERROR_LOG_EXTENSION (str): File extension for cycle error log files
+            (default: `".log"`).
+
+Environment Variables:
+    Inherited & Overridden for Child Processes:
+        Copies `os.environ` into each child process and explicitly sets:
+        - `PYTHONIOENCODING="utf-8"`: Forces UTF-8 standard stream encoding.
+        - `PYTHONUTF8="1"`: Enables Python UTF-8 mode in child Python scripts.
+        - `PYTHONUNBUFFERED="1"`: Forces unbuffered stdout/stderr output for live
+          error capture.
+"""
+
 import os
 import subprocess
 import sys

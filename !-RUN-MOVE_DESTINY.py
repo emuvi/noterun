@@ -1,6 +1,43 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-MOVE_DESTINY.py - Interactively Move Files to a Configured Destination Folder
+
+Overview:
+    Loads a list of candidate destination directories from `!-RUN-MOVE_DESTINY.txt`
+    (searched in the active target directory, initial working directory, and the
+    script's own directory), displays an interactive numbered menu, and moves all
+    eligible files in the target directory (non-recursively, skipping directories
+    and `!-` prefixed files) into the chosen destination. Destination entries
+    support comments (`#` or `;`), optional `Label | Path` syntax, relative paths,
+    `~` expansion, and environment variable expansion. Offers to create missing
+    destination directories and resolves filename collisions with ` (1)`, ` (2)`, etc.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the source
+            directory whose files should be moved.
+    Interactive Prompts:
+        - Target directory path (only when `--ask-dir` is passed).
+        - Numbered destination selection (`1..N`, or `0`/Enter to cancel).
+        - Confirmation (`Y/N`) to create the chosen destination directory if it does
+          not yet exist.
+    Configuration Constants:
+        DESTINY_FILENAME (str): Name of the text file listing destination paths
+            (default: `"!-RUN-MOVE_DESTINY.txt"`).
+        SCRIPT_HOME (str): Directory containing this script (fallback search path
+            for `DESTINY_FILENAME`).
+        INITIAL_CWD (str): Initial working directory at startup (fallback search
+            path for `DESTINY_FILENAME`).
+
+Environment Variables:
+    None directly read by name, but any OS environment variables (e.g.,
+    `%USERPROFILE%`, `%ONEDRIVE%`, `$HOME`) used inside `!-RUN-MOVE_DESTINY.txt`
+    entries or entered at the `--ask-dir` prompt are automatically expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import shutil
 import sys

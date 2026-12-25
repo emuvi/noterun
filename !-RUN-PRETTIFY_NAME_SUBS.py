@@ -1,6 +1,33 @@
 # Copyright (c) 2026 emuvi
 # SPDX-License-Identifier: MIT
 
+"""
+!-RUN-PRETTIFY_NAME_SUBS.py - Recursively Apply Smart NLP Title-Casing and Abbreviation
+
+Overview:
+    Recursively traverses the target directory and all subdirectories (`os.walk`) to
+    reformat eligible filenames using CamelCase splitting, underscore-to-space
+    normalization, `langdetect` + `spaCy` POS-aware title-casing (with rule-based
+    fallback), and incremental POS-based word abbreviation for stems exceeding 100
+    characters (capped at 120 characters). Preserves leading `[ Prefix ] - ` tags
+    and recognized date/time prefixes, handles case-only renames safely on Windows,
+    and skips `!` or `_` prefixed files and `.py`/`.url`/`.lnk` files.
+
+Parameters:
+    Command-Line Arguments:
+        --ask-dir: Optional flag. Prompts interactively on stdin for the root
+            directory to process recursively instead of using the current directory.
+    Interactive Prompts:
+        Target directory path (only when `--ask-dir` is passed).
+    Configuration Constants:
+        None.
+
+Environment Variables:
+    None directly read by the script. Standard OS environment variables referenced
+    inside a path entered at the `--ask-dir` prompt are expanded via
+    `os.path.expandvars()`.
+"""
+
 import os
 import sys
 import re
