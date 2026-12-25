@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+import os
 import sys
 import time
 import warnings
@@ -46,6 +47,60 @@ def read_input(prompt: str = "") -> str:
     if line == "":
         raise EOFError
     return line.rstrip("\r\n")
+
+
+def resolve_working_directory() -> tuple:
+    if "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Enter the target directory path (or press Enter to cancel): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Invalid target directory specified.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operation canceled by user.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Directory does not exist: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Path is not a directory: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Cannot access directory '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Target Directory: {resolved_dir}")
+        return resolved_dir, 0
 
 
 def get_safe_output_path(base_path: Path, reserved_paths: Optional[Set[Path]] = None) -> Path:
@@ -177,7 +232,10 @@ def main(force_overwrite: bool = False) -> int:
     print("   Noterun HTML to PDF Converter Initialized")
     print("=" * 50)
 
-    current_dir = Path.cwd()
+    resolved_dir, exit_code = resolve_working_directory()
+    if resolved_dir is None:
+        return exit_code
+    current_dir = Path(resolved_dir)
     print(f"[*] Scanning directory: {current_dir} for HTML files...")
     html_files = find_html_files(current_dir)
     if html_files is None:

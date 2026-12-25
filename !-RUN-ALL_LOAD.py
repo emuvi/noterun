@@ -27,6 +27,80 @@ def print_error(message: str) -> None:
     print(message, file=sys.stderr)
 
 
+def read_input(prompt: str = "") -> str:
+    """
+    Prints the prompt to stdout and reads a line from stdin without writing to stderr.
+    Avoids CPython's interactive input(prompt) writing prompts to stderr on Windows consoles.
+    """
+    if prompt:
+        print(prompt, end="", flush=True)
+    line = sys.stdin.readline()
+    if line == "":
+        raise EOFError
+    return line.rstrip("\r\n")
+
+
+def resolve_working_directory() -> tuple:
+    """
+    Resolves the target working directory. If '--ask-dir' is passed via command line,
+    prompts the user for the directory to execute actions on and switches to it.
+
+    Returns:
+        tuple: (target_directory_path or None if aborted, exit_code)
+    """
+    if "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Enter the target directory path (or press Enter to cancel): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Invalid target directory specified.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operation canceled by user.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Directory does not exist: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Path is not a directory: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Cannot access directory '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Target Directory: {resolved_dir}")
+        return resolved_dir, 0
+
+
 def fetch_repository_contents(url: str) -> list:
     """
     Fetches the directory contents from the given GitHub repository API URL.
@@ -192,7 +266,11 @@ def main():
     print("=" * 50)
     print("   Noterun Scripts Downloader Initialized")
     print("=" * 50)
-    
+
+    script_dir, exit_code = resolve_working_directory()
+    if script_dir is None:
+        return exit_code
+
     contents = fetch_repository_contents(REPO_API_URL)
     
     if not contents:
@@ -202,7 +280,6 @@ def main():
     scripts_to_download = filter_scripts(contents, SCRIPT_PREFIX)
     repo_script_names = {script["name"] for script in scripts_to_download}
     
-    script_dir = os.getcwd()
     local_scripts = (
         glob.glob(os.path.join(script_dir, f"{SCRIPT_PREFIX}*.py"))
         + glob.glob(os.path.join(script_dir, f"{SCRIPT_PREFIX}*.bat"))

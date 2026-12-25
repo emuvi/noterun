@@ -14,6 +14,8 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 DESTINY_FILENAME = "!-RUN-MOVE_DESTINY.txt"
+SCRIPT_HOME = os.path.dirname(os.path.abspath(__file__))
+INITIAL_CWD = os.getcwd()
 
 
 def print_error(message: str) -> None:
@@ -34,28 +36,89 @@ def read_input(prompt: str = "") -> str:
     return line.rstrip("\r\n")
 
 
+def resolve_working_directory() -> tuple:
+    """
+    Resolves the target working directory. If '--ask-dir' is passed via command line,
+    prompts the user for the directory to execute actions on and switches to it.
+
+    Returns:
+        tuple: (target_directory_path or None if aborted, exit_code)
+    """
+    if "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Enter the target directory path (or press Enter to cancel): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Invalid target directory specified.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operation canceled by user.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Directory does not exist: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Path is not a directory: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Cannot access directory '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Target Directory: {resolved_dir}")
+        return resolved_dir, 0
+
+
 def find_destiny_file(script_dir: str) -> tuple:
     """
-    Locates the destinations list file in the current directory or next to the script.
+    Locates the destinations list file in the target directory, initial directory, or next to the script.
 
     Args:
-        script_dir (str): The current working directory.
+        script_dir (str): The active target directory.
 
     Returns:
         tuple: (path to the destinations file or None, list of searched paths)
     """
-    cwd_path = os.path.join(script_dir, DESTINY_FILENAME)
-    searched = [cwd_path]
+    searched = []
+    seen = set()
 
-    if os.path.isfile(cwd_path):
-        return cwd_path, searched
-
-    script_home = os.path.dirname(os.path.abspath(__file__))
-    home_path = os.path.join(script_home, DESTINY_FILENAME)
-    if os.path.normcase(os.path.abspath(home_path)) != os.path.normcase(os.path.abspath(cwd_path)):
-        searched.append(home_path)
-        if os.path.isfile(home_path):
-            return home_path, searched
+    for candidate_dir in (script_dir, INITIAL_CWD, SCRIPT_HOME):
+        candidate_path = os.path.join(candidate_dir, DESTINY_FILENAME)
+        norm_key = os.path.normcase(os.path.abspath(candidate_path))
+        if norm_key in seen:
+            continue
+        seen.add(norm_key)
+        searched.append(candidate_path)
+        if os.path.isfile(candidate_path):
+            return candidate_path, searched
 
     return None, searched
 
@@ -385,7 +448,9 @@ def main():
     print("   Noterun Move to Destiny Script Initialized")
     print("=" * 50)
 
-    script_dir = os.getcwd()
+    script_dir, exit_code = resolve_working_directory()
+    if script_dir is None:
+        return exit_code
     print(f"[*] Current Directory: {script_dir}")
 
     destiny_file, searched_paths = find_destiny_file(script_dir)

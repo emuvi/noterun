@@ -110,6 +110,13 @@ Run any script directly from the target working directory using Python:
 python "!-RUN-SPLIT_LARGE_MEDIA.py"
 ```
 
+To choose a different target directory interactively in the terminal instead of using the current working directory, pass `--ask-dir` (supported by all folder-processing scripts as well as `!-RUN-ALL_LOAD` and `!-RUN-ALL_UPDATE`, via `.py` or `.bat`):
+
+```bash
+python "!-RUN-SPLIT_LARGE_MEDIA.py" --ask-dir
+"!-RUN-SPLIT_LARGE_MEDIA.bat" --ask-dir
+```
+
 ### Keeping Scripts Up to Date
 
 - Double-click **`!-RUN-ALL_LOAD.bat`** (or run `python "!-RUN-ALL_LOAD.py"`) to download all `!-RUN*` scripts from GitHub.

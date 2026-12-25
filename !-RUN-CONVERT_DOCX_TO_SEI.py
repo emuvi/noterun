@@ -1472,6 +1472,80 @@ def print_error(message: str) -> None:
     print(message, file=sys.stderr)
 
 
+def read_input(prompt: str = "") -> str:
+    """
+    Prints the prompt to stdout and reads a line from stdin without writing to stderr.
+    Avoids CPython's interactive input(prompt) writing prompts to stderr on Windows consoles.
+    """
+    if prompt:
+        print(prompt, end="", flush=True)
+    line = sys.stdin.readline()
+    if line == "":
+        raise EOFError
+    return line.rstrip("\r\n")
+
+
+def resolve_working_directory(force_ask: bool = False) -> tuple:
+    """
+    Resolve o diretorio de trabalho alvo. Quando '--ask-dir' (ou force_ask=True) e informado,
+    pergunta ao usuario no terminal sobre qual diretorio executar as acoes e muda para ele.
+
+    Returns:
+        tuple: (caminho_do_diretorio ou None se cancelado/erro, codigo_de_saida)
+    """
+    if not force_ask and "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Informe o diretorio alvo (ou pressione Enter para cancelar): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operacao cancelada pelo usuario.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Diretorio alvo invalido.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operacao cancelada pelo usuario.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operacao cancelada pelo usuario.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Diretorio nao existe: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] O caminho informado nao e um diretorio: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Nao foi possivel acessar o diretorio '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Diretorio Alvo: {resolved_dir}")
+        return resolved_dir, 0
+
+
 def validar_arquivo(caminho: str) -> bool:
     """
     Valida se arquivo existe e é DOCX.
@@ -1563,10 +1637,11 @@ def processar_documentos_da_pasta() -> int:
     Returns:
         int: 0 se todos os documentos forem convertidos, 1 se houver falhas
     """
+    pasta_alvo = Path.cwd()
     arquivos_docx = sorted(
         (
             caminho
-            for caminho in Path.cwd().iterdir()
+            for caminho in pasta_alvo.iterdir()
             if caminho.is_file()
             and caminho.suffix.lower() == ".docx"
             and not caminho.name.startswith("~$")
@@ -1575,10 +1650,10 @@ def processar_documentos_da_pasta() -> int:
     )
 
     if not arquivos_docx:
-        print("[*] Nenhum arquivo .docx encontrado na pasta corrente.")
+        print(f"[*] Nenhum arquivo .docx encontrado na pasta: {pasta_alvo}")
         return 0
 
-    print(f"[*] Encontrados {len(arquivos_docx)} arquivo(s) .docx na pasta corrente.")
+    print(f"[*] Encontrados {len(arquivos_docx)} arquivo(s) .docx na pasta: {pasta_alvo}")
     sucessos = 0
     falhas = 0
 
@@ -1630,32 +1705,43 @@ def main() -> int:
         int: 0 se sucesso, 1 se erro
     """
     
-    if len(sys.argv) < 2:
-        return processar_documentos_da_pasta()
-
-    if sys.argv[1] in ("-h", "--help"):
+    raw_args = sys.argv[1:]
+    if any(arg in ("-h", "--help") for arg in raw_args):
         print("""
 [*] CONVERSOR DOCX -> HTML SEI
     Converte documentos Word para HTML com estilos SEI
 
 USO:
-    python !-RUN-CONVERT_DOCX_TO_SEI.py
-    python !-RUN-CONVERT_DOCX_TO_SEI.py <arquivo.docx> [saida.html]
+    python !-RUN-CONVERT_DOCX_TO_SEI.py [--ask-dir]
+    python !-RUN-CONVERT_DOCX_TO_SEI.py [--ask-dir] <arquivo.docx> [saida.html]
 
 EXEMPLOS:
     python !-RUN-CONVERT_DOCX_TO_SEI.py
+    python !-RUN-CONVERT_DOCX_TO_SEI.py --ask-dir
     python !-RUN-CONVERT_DOCX_TO_SEI.py oficio.docx
     python !-RUN-CONVERT_DOCX_TO_SEI.py oficio.docx resultado.html
 
-Sem argumentos, converte todos os arquivos .docx da pasta corrente.
+Sem argumentos posicionais, converte todos os arquivos .docx da pasta alvo
+(pasta corrente por padrão, ou solicitada ao usuário quando --ask-dir é informado).
 
 REQUISITOS:
     - python-docx: pip install python-docx
         """)
         return 0
-    
-    caminho_entrada = sys.argv[1]
-    caminho_saida = sys.argv[2] if len(sys.argv) > 2 else None
+
+    ask_dir = "--ask-dir" in raw_args
+    pos_args = [arg for arg in raw_args if arg != "--ask-dir"]
+
+    if ask_dir:
+        resolved_dir, exit_code = resolve_working_directory(force_ask=True)
+        if resolved_dir is None:
+            return exit_code
+
+    if len(pos_args) < 1:
+        return processar_documentos_da_pasta()
+
+    caminho_entrada = pos_args[0]
+    caminho_saida = pos_args[1] if len(pos_args) > 1 else None
     
     sucesso = processar_documento(caminho_entrada, caminho_saida)
     

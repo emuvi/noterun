@@ -32,6 +32,67 @@ def read_input(prompt: str = "") -> str:
     return line.rstrip("\r\n")
 
 
+def resolve_working_directory() -> tuple:
+    """
+    Resolves the target working directory. If '--ask-dir' is passed via command line,
+    prompts the user for the directory to execute actions on and switches to it.
+
+    Returns:
+        tuple: (target_directory_path or None if aborted, exit_code)
+    """
+    if "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Enter the target directory path (or press Enter to cancel): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Invalid target directory specified.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operation canceled by user.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Directory does not exist: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Path is not a directory: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Cannot access directory '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Target Directory: {resolved_dir}")
+        return resolved_dir, 0
+
+
 def sanitize_xml_text(text: str) -> str:
     """Strips XML 1.0 illegal control characters so XML serialization never fails."""
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
@@ -402,7 +463,9 @@ def main():
     """
     print(f"{get_current_time()} 🔹 [STEP] main Starting process for current directory")
     
-    cwd = os.getcwd()
+    cwd, exit_code = resolve_working_directory()
+    if cwd is None:
+        return exit_code
     print(f"{get_current_time()} ℹ️ [LOG] main Resolving runtime context: {cwd}")
     
     try:

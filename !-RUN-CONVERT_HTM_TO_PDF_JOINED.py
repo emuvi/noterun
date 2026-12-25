@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import shutil
 import sys
 import tempfile
@@ -26,6 +27,67 @@ def read_input(prompt: str = "") -> str:
     if line == "":
         raise EOFError
     return line.rstrip("\r\n")
+
+
+def resolve_working_directory() -> tuple:
+    """
+    Resolves the target working directory. If '--ask-dir' is passed via command line,
+    prompts the user for the directory to execute actions on and switches to it.
+
+    Returns:
+        tuple: (target_directory_path or None if aborted, exit_code)
+    """
+    if "--ask-dir" not in sys.argv[1:]:
+        return os.getcwd(), 0
+
+    had_invalid_attempt = False
+    while True:
+        try:
+            raw_path = read_input(
+                "Enter the target directory path (or press Enter to cancel): "
+            ).strip()
+        except KeyboardInterrupt:
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+        except EOFError:
+            if had_invalid_attempt:
+                print("[-] Invalid target directory specified.", file=sys.stderr)
+                return None, 1
+            print("\n[*] Operation canceled by user.")
+            return None, 0
+
+        if len(raw_path) >= 2 and raw_path[0] == raw_path[-1] and raw_path[0] in ('"', "'"):
+            raw_path = raw_path[1:-1].strip()
+        else:
+            raw_path = raw_path.strip('"').strip()
+
+        if not raw_path:
+            print("[*] Operation canceled by user.")
+            return None, 0
+
+        expanded = os.path.expanduser(os.path.expandvars(raw_path))
+        target_dir = os.path.abspath(os.path.normpath(expanded))
+
+        if not os.path.exists(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Directory does not exist: '{target_dir}'")
+            continue
+
+        if not os.path.isdir(target_dir):
+            had_invalid_attempt = True
+            print(f"[!] Path is not a directory: '{target_dir}'")
+            continue
+
+        try:
+            os.chdir(target_dir)
+        except OSError as e:
+            had_invalid_attempt = True
+            print(f"[!] Cannot access directory '{target_dir}': {e}")
+            continue
+
+        resolved_dir = os.getcwd()
+        print(f"[*] Target Directory: {resolved_dir}")
+        return resolved_dir, 0
 
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -121,7 +183,10 @@ async def html_to_pdfs(html_files, temp_dir):
 
 
 def main() -> int:
-    current_folder = Path.cwd()
+    resolved_dir, exit_code = resolve_working_directory()
+    if resolved_dir is None:
+        return exit_code
+    current_folder = Path(resolved_dir)
     temp_folder = current_folder / "temp"
     output_pdf_path = current_folder / "all_html_joined.pdf"
     had_errors = False
