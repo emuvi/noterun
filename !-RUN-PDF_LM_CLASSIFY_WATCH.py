@@ -8,9 +8,14 @@ Overview:
     to `PDF_LM_WORDS_SIZE` words across the start, middle, and end of each PDF using
     `pypdf`, asks a local LM Studio server (`lmstd`) to choose the best category
     folder, and moves the PDF (together with any companion sidecar files sharing the
-    same base name) into the matched sibling folder. Collisions use ` (2)`, ` (3)`,
-    etc., and failed/unmatched files are quarantined into `!-ERRORS` with a `.log`
-    trace so monitoring never loops endlessly.
+    same base name) into the matched sibling folder. When a file with the same name
+    already exists in the destination folder, queries LM Studio using cataloging
+    standards (ISBD Area 2 / AACR2 / RDA / ABNT NBR 6023) for the edition of the
+    incoming PDF (and only if `EMPTY`, checks the existing PDF in the destination
+    folder), appending ` (<Edition>)` (distinct from Author and Title) and resolving
+    any remaining collisions with incremental square-bracket counters (` [2]`, ` [3]`).
+    Failed/unmatched files are quarantined into `!-ERRORS` with a `.log` trace so
+    monitoring never loops endlessly.
 
 Parameters:
     Command-Line Arguments:
@@ -36,6 +41,7 @@ Environment Variables:
 """
 
 import glob
+import json
 import logging
 import os
 import re
@@ -45,8 +51,9 @@ import time
 import traceback
 import unicodedata
 import warnings
+from collections import Counter
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -693,6 +700,536 @@ def handle_file_error(file_path: str, current_dir: str, error_log: str) -> None:
         _failed_to_move_files.add(file_path)
 
 
+# --- Edition Cataloging Mechanism for Collision Resolution (ISBD Area 2 / AACR2 / ABNT) ---
+
+EDITION_SYSTEM_PROMPT: str = (
+    "You are a senior cataloging librarian specialized in ISBD Area 2 (Edition Area), "
+    "AACR2R (Rules 1.2 and 2.2), RDA (2.5), and ABNT NBR 6023 (Section 8.2). Your sole task "
+    "in this call is to identify the explicit bibliographic Edition statement of the work "
+    "without abbreviations, or return EMPTY if none is stated. Respond ONLY with a raw, valid JSON object."
+)
+
+EDITION_EXTRACTION_RULES: str = """### CATALOGING STANDARDS FOR EDITION IDENTIFICATION (ISBD AREA 2 / AACR2 1.2 / RDA 2.5 / ABNT NBR 6023) ###
+
+1. HIERARCHY OF CHIEF SOURCES OF INFORMATION FOR THE EDITION AREA:
+   - Priority 1: Cataloging-in-Publication record (Ficha Catalográfica / CIP), specifically ISBD Area 2 positioned after ` / [responsibility]. — ` and before ` — [Place : Publisher, Year]` (e.g., `— 2. ed. rev. e ampl. —`).
+   - Priority 2: Title Page (Folha de Rosto) and Verso of Title Page / Editorial Credits / Copyright Page (Expediente).
+   - Priority 3: Cover (Capa), Half-Title, Preface/Note to the Edition ("Prefácio à 3ª edição"), or Colophon (Colofão).
+
+2. STRICT CATALOGING CRITERIA FOR EDITION (CRITÉRIOS CATALOGRÁFICOS DE EDIÇÃO):
+   - NEVER INVENT AN EDITION (AACR2 1.2B3 / ABNT NBR 6023): Only record an edition if explicitly stated in the document. If no edition, revision, or version statement appears anywhere in the work, you MUST return `"edition_found": false` and `"catalog_edition": "EMPTY"`. NEVER guess `"1ª Edição"` unless `"1ª edição"` / `"Primeira edição"` / `"First edition"` is explicitly written in the document!
+   - EDITION HISTORY / TIMELINE ON COPYRIGHT PAGE: When the editorial page lists multiple historical editions (e.g., "1ª edição: 2015 | 2ª edição: 2018 | 3ª edição revista e atualizada: 2023"), extract ONLY the CURRENT / LATEST edition corresponding to this copy (`"3ª Edição Revista e Atualizada"`).
+   - EDITION VS. PRINTING/IMPRESSION (EDIÇÃO VS. REIMPRESSÃO / TIRAGEM): Ignore simple reprint or impression numbers (`4ª reimpressão`, `2ª tiragem`, `5th printing`). If the text states `"2ª edição, 4ª reimpressão"`, extract ONLY `"2ª Edição"`. If the document mentions ONLY a reprint/impression without an edition statement, return `"EMPTY"`.
+   - NAMED & QUALIFIED EDITIONS (AACR2 1.2B1 / RDA 2.5.2): Include integral edition qualifiers (`2ª Edição Revista e Ampliada`, `3ª Edição Atualizada`, `Edição Especial`, `Edição Crítica`, `Edição Bilíngue`, `Edição Comemorativa`, `Edição Definitiva`, `2nd Revised Edition`, `Versão 2.0`).
+
+3. STRICT EXCLUSION & DISJOINTNESS (`EDITION != AUTHOR` AND `EDITION != TITLE`):
+   - `catalog_edition` MUST BE STRICTLY DIFFERENT FROM THE AUTHOR AND STRICTLY DIFFERENT FROM THE TITLE!
+   - NEVER extract Volume, Tomo, Part, or Issue designations (`Volume 2`, `Vol. II`, `Tomo 1`, `Fascículo 4`).
+   - NEVER extract Series/Collection names, Publisher names (`Editora ...`), Cities, ISBNs, or standalone publication years (`2023`, unless explicitly titled `"Edição 2023"` / `"2023 Edition"`).
+
+4. UNABBREVIATED STANDARDIZED FORMAT (ZERO ABREVIAÇÕES DE PALAVRAS):
+   - Expand all bibliographic abbreviations into full words in the document's own language, using standard ordinal numerals for numbered editions:
+     * Portuguese: `"2ª Edição"`, `"3ª Edição Revista e Ampliada"`, `"1ª Edição"`, `"Edição Especial"`, `"Versão 2.0"` (expand `"2. ed. rev. e ampl."` -> `"2ª Edição Revista e Ampliada"`).
+     * English: `"2nd Edition"`, `"3rd Revised Edition"`, `"Special Edition"`.
+     * Spanish: `"2ª Edición"`, `"Edición Revisada"`.
+     * French: `"2e Édition"`, `"Édition Revue et Corrigée"`.
+   - Do NOT wrap `catalog_edition` in parentheses.
+
+### REQUIRED JSON OUTPUT SCHEMA ###
+Respond ONLY with a valid JSON object matching these exact keys:
+{
+  "edition_found": true | false,
+  "source_evidence": "Brief 1-sentence citation of where the edition statement was found, or EMPTY",
+  "raw_edition_statement": "Exact raw edition statement found in the document, or EMPTY",
+  "catalog_edition": "Standardized unabbreviated edition statement (different from Author and Title), or EMPTY"
+}"""
+
+_CIP_ANCHOR_REGEX = re.compile(
+    r"(?:"
+    r"ficha\s+catalogr[aá]fica|"
+    r"cataloga[cç][aã]o\s+na\s+(?:publica[cç][aã]o|fonte)|"
+    r"cataloga[cç][aã]o-na-publica[cç][aã]o|"
+    r"dados\s+internacionais\s+de\s+cataloga[cç][aã]o|"
+    r"cip[\s\-–—]*brasil|"
+    r"catalogu?ing[\s\-–—]*in[\s\-–—]*publication"
+    r")",
+    re.IGNORECASE,
+)
+
+_CIP_SECONDARY_REGEX = re.compile(
+    r"(?:\bCDD\b|\bCDU\b).{0,400}(?:\bI\.\s*T[íi]tulo\b|\b1\.\s+[A-ZÀ-Ý])",
+    re.IGNORECASE | re.DOTALL,
+)
+
+_EDITION_NULL_TOKENS: Set[str] = {
+    "", "empty", "none", "null", "n/a", "na", "unknown", "desconhecida",
+    "desconhecido", "sem edição", "sem edicao", "não informada", "nao informada",
+    "não consta", "nao consta", "s.ed.", "no edition",
+}
+
+_EDITION_LINE_CUE_REGEX = re.compile(
+    r"(?:"
+    r"\bedi[cç][aã]o\b|\bedition\b|\bedici[oó]n\b|\b[eé]dition\b|\bauflage\b|\bedizione\b|"
+    r"\b\d+\s*[ªº°.]\s*ed\.?\b|\b\d+(?:st|nd|rd|th)\s+(?:rev\.?\s+)?ed(?:ition|\.)?\b|"
+    r"\bvers[aã]o\b|\bversion\b|\brevisada\b|\brevista\s+e\s+(?:ampliada|atualizada)\b|"
+    r"\brevised\s+and\s+(?:expanded|updated)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_EDITION_SEMANTIC_VALIDATOR_REGEX = re.compile(
+    r"(?:"
+    r"\bedi[cç][aã]o\b|\bedition\b|\bedici[oó]n\b|\b[eé]dition\b|\bauflage\b|\bedizione\b|"
+    r"\bvers[aã]o\b|\bversion\b|\brevis[aã]o\b|\brevision\b|"
+    r"\brevista\b|\brevisada\b|\brevised\b|\bampliada\b|\bexpanded\b|"
+    r"\batualizada\b|\bupdated\b|\bespecial\b|\bspecial\b|\bcr[íi]tica\b|\bcritical\b|"
+    r"\bbil[íi]ngue\b|\bbilingual\b|\bcomemorativa\b|\bdefinitiva\b|\bcomentada\b|"
+    r"\banotada\b|\bilustrada\b|\bfac[\s\-]?similar\b|\bbolso\b|\bpocket\b|\bpreliminar\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_PURE_VOLUME_OR_REPRINT_REGEX = re.compile(
+    r"^(?:"
+    r"(?:vol(?:ume)?|tomo|parte|part|livro|book|fasc[íi]culo|issue|n[úu]mero|no\.?|n\.?)\s*[\dIVXLCDM]+|"
+    r"(?:\d+\s*[ªº°a-z]{0,2}\s*)?(?:reimpress[aã]o|tiragem|impress[aã]o|printing|impression|reprint)\b.*"
+    r")$",
+    re.IGNORECASE,
+)
+
+_EDITION_MINOR_WORDS: Set[str] = {
+    "e", "ou", "de", "da", "do", "das", "dos", "em", "na", "no", "para", "por", "com", "a", "o",
+    "and", "or", "of", "in", "on", "for", "by", "with", "to", "the",
+    "y", "o", "del", "la", "el", "en", "con",
+    "et", "ou", "du", "des", "la", "le", "en", "avec",
+}
+
+
+def capitalize_first_letter(text: str) -> str:
+    """Ensures the first alphabetic character starting a word in text is upper case."""
+    if not text or text.upper() == "EMPTY":
+        return text
+    for i, ch in enumerate(text):
+        if ch.isalpha():
+            if i == 0 or not text[i - 1].isalnum():
+                return text[:i] + ch.upper() + text[i + 1:]
+            break
+    return text
+
+
+def parse_author_and_title_from_stem(stem: str) -> Tuple[str, str]:
+    """Extracts `(known_author, known_title)` from a cataloged filename stem (`Author ~ Title`)."""
+    cleaned = re.sub(r"\s*\[\d+\]\s*$", "", stem.strip())
+    ed_tail = re.search(r"\s*\(([^()]+)\)\s*$", cleaned)
+    if ed_tail and _EDITION_SEMANTIC_VALIDATOR_REGEX.search(ed_tail.group(1)):
+        cleaned = cleaned[:ed_tail.start()].strip()
+    if " ~ " in cleaned:
+        author_part, title_part = cleaned.split(" ~ ", 1)
+        return author_part.strip(), title_part.strip()
+    return "", cleaned.strip()
+
+
+def _author_comparison_variants(catalog_author: str) -> Set[str]:
+    """Builds normalized comparison representations for an author (inverted and direct orders)."""
+    variants: Set[str] = set()
+    norm = normalize_text(catalog_author)
+    if norm:
+        variants.add(norm)
+    if catalog_author and "," in catalog_author:
+        left, right = [p.strip() for p in catalog_author.split(",", 1)]
+        if left and right:
+            reconstructed = normalize_text(f"{right} {left}")
+            if reconstructed:
+                variants.add(reconstructed)
+    return variants
+
+
+def is_equivalent_to_author(candidate: str, catalog_author: str) -> bool:
+    """Returns True if `candidate` matches the Author (`Edition != Author`)."""
+    cand_norm = normalize_text(candidate)
+    if not cand_norm or not catalog_author:
+        return False
+    cand_counter = Counter(cand_norm.split())
+    for auth_norm in _author_comparison_variants(catalog_author):
+        if cand_norm == auth_norm:
+            return True
+        if len(auth_norm) >= 4 and cand_counter == Counter(auth_norm.split()):
+            return True
+    return False
+
+
+def is_equivalent_bibliographic_text(a: str, b: str) -> bool:
+    """Returns True if two bibliographic strings normalize to the same text."""
+    na = normalize_text(a)
+    nb = normalize_text(b)
+    return bool(na and nb and na == nb)
+
+
+def extract_pdf_edition_data(file_path: str) -> Dict[str, Any]:
+    """Extracts line-preserved front/closing pages, CIP blocks, and edition cues from a PDF."""
+    data: Dict[str, Any] = {
+        "front_pages": [],
+        "back_pages": [],
+        "cip_blocks": [],
+        "start_excerpt": "",
+    }
+    try:
+        with open(file_path, "rb") as pdf_file:
+            reader = pypdf.PdfReader(pdf_file)
+            if getattr(reader, "is_encrypted", False):
+                try:
+                    reader.decrypt("")
+                except Exception:
+                    pass
+            total_pages = len(reader.pages)
+            if total_pages <= 0:
+                return data
+
+            def _read_norm_lines(p_idx: int) -> str:
+                try:
+                    raw = reader.pages[p_idx].extract_text() or ""
+                except Exception:
+                    return ""
+                cleaned = clean_text_for_llm(raw)
+                lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in cleaned.split("\n")]
+                return "\n".join(ln for ln in lines if ln)
+
+            front_indices: Set[int] = set()
+            front_words: List[str] = []
+            for p in range(total_pages):
+                if len(data["front_pages"]) >= 8:
+                    break
+                txt = _read_norm_lines(p)
+                if not txt:
+                    continue
+                data["front_pages"].append((p + 1, txt[:6000]))
+                front_indices.add(p)
+                front_words.extend(txt.split())
+                if len(front_words) >= 5000:
+                    break
+
+            data["start_excerpt"] = " ".join(front_words[:3500])
+
+            back_rev: List[Tuple[int, str]] = []
+            for p in range(total_pages - 1, -1, -1):
+                if p in front_indices or len(back_rev) >= 3:
+                    if p in front_indices:
+                        break
+                    continue
+                txt = _read_norm_lines(p)
+                if txt:
+                    back_rev.append((p + 1, txt[:5000]))
+            data["back_pages"] = list(reversed(back_rev))
+
+            seen_cip: Set[str] = set()
+            for p_num, p_txt in data["front_pages"] + data["back_pages"]:
+                lines = p_txt.split("\n")
+                block: Optional[str] = None
+                for idx, ln in enumerate(lines):
+                    if _CIP_ANCHOR_REGEX.search(ln):
+                        block = f"[Page {p_num}]\n" + "\n".join(lines[max(0, idx - 2):min(len(lines), idx + 28)])
+                        break
+                if block is None and _CIP_SECONDARY_REGEX.search(p_txt):
+                    block = f"[Page {p_num}]\n" + p_txt[:2000]
+                if block:
+                    sig = re.sub(r"\s+", " ", block).lower()[:300]
+                    if sig not in seen_cip:
+                        seen_cip.add(sig)
+                        data["cip_blocks"].append(block[:2400])
+    except Exception as e:
+        print_error("Edition PDF Extraction", f"Failed reading '{file_path}': {e}")
+    return data
+
+
+def _extract_edition_candidate_lines(doc_data: Dict[str, Any]) -> List[str]:
+    """Scans front and closing pages for lines containing bibliographic edition cues."""
+    matches: List[str] = []
+    seen: Set[str] = set()
+    for page_num, page_text in list(doc_data.get("front_pages") or []) + list(doc_data.get("back_pages") or []):
+        lines = page_text.split("\n")
+        for idx, line in enumerate(lines):
+            if _EDITION_LINE_CUE_REGEX.search(line):
+                snippet = f"[Page {page_num}] " + " | ".join(lines[max(0, idx - 1):min(len(lines), idx + 2)])
+                sig = snippet.lower()[:220]
+                if sig not in seen:
+                    seen.add(sig)
+                    matches.append(snippet[:450])
+                if len(matches) >= 20:
+                    return matches
+    return matches
+
+
+def _build_edition_llm_context(doc_data: Dict[str, Any], known_author: str, known_title: str) -> str:
+    """Constructs the bibliographic context for Edition identification on collision."""
+    sections: List[str] = []
+    constraints: List[str] = []
+    if known_author:
+        constraints.append(f"- Author (FORBIDDEN as Edition): {known_author}")
+    if known_title:
+        constraints.append(f"- Title (FORBIDDEN as Edition): {known_title}")
+    if constraints:
+        sections.append(
+            "=== [BIBLIOGRAPHIC DISJOINTNESS CONSTRAINTS (EDITION MUST DIFFER FROM AUTHOR AND TITLE!)] ===\n"
+            + "\n".join(constraints)
+        )
+    if doc_data.get("cip_blocks"):
+        sections.append(
+            "=== [PRIORITY 1] DETECTED CATALOGING-IN-PUBLICATION (CIP / FICHA CATALOGRÁFICA - ISBD AREA 2) ===\n"
+            + "\n\n---\n\n".join(doc_data["cip_blocks"])
+        )
+    ed_lines = _extract_edition_candidate_lines(doc_data)
+    if ed_lines:
+        sections.append(
+            "=== [HIGH-SIGNAL EDITION CANDIDATE LINES DETECTED IN FRONT/BACK MATTER] ===\n"
+            + "\n".join(ed_lines)
+        )
+    if doc_data.get("front_pages"):
+        sections.append(
+            "=== [PRIORITY 2] OPENING PAGES WITH LINE BREAKS (TITLE PAGE, COPYRIGHT/EXPEDIENTE, COVER, PREFACE) ===\n"
+            + "\n\n".join(f"--- [FRONT PAGE {p_num}] ---\n{p_txt}" for p_num, p_txt in doc_data["front_pages"])
+        )
+    if doc_data.get("back_pages"):
+        sections.append(
+            "=== [PRIORITY 3] CLOSING PAGES / COLOPHON ===\n"
+            + "\n\n".join(f"--- [CLOSING PAGE {p_num}] ---\n{p_txt}" for p_num, p_txt in doc_data["back_pages"])
+        )
+    if doc_data.get("start_excerpt"):
+        sections.append("=== [OPENING TEXT EXCERPT] ===\n" + doc_data["start_excerpt"][:12000])
+    return "\n\n".join(sections).strip()
+
+
+def _parse_json_object_from_llm(raw_content: str) -> Dict[str, Any]:
+    """Parses a JSON dictionary from an LLM response, tolerating <think> blocks and markdown fences."""
+    cleaned = clean_text_for_llm(raw_content).strip()
+    cleaned = re.sub(r"<think>.*?</think>", "", cleaned, flags=re.DOTALL | re.IGNORECASE).strip()
+    if "<think>" in cleaned.lower() and "</think>" not in cleaned.lower():
+        first_b, last_b = cleaned.find("{"), cleaned.rfind("}")
+        if first_b != -1 and last_b > first_b:
+            cleaned = cleaned[first_b:last_b + 1]
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    elif cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    cleaned = cleaned.strip()
+
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    decoder = json.JSONDecoder()
+    for pos in reversed([m.start() for m in re.finditer(r"\{", cleaned)]):
+        snippet = cleaned[pos:]
+        for cand in (snippet, re.sub(r",\s*\}", "}", snippet)):
+            try:
+                obj, _ = decoder.raw_decode(cand)
+                if isinstance(obj, dict):
+                    return obj
+            except json.JSONDecodeError:
+                continue
+    raise json.JSONDecodeError("Could not locate a valid JSON object in model response", cleaned, 0)
+
+
+def _expand_edition_abbreviations(raw_ed: str) -> str:
+    """Expands standard bibliographic CIP edition abbreviations into full unabbreviated words."""
+    s = raw_ed.strip()
+    if not s:
+        return ""
+    is_english = bool(re.search(r"\b(?:\d+(?:st|nd|rd|th)|edition|revised|expanded|updated|first|second|third)\b", s, re.IGNORECASE))
+    if is_english:
+        s = re.sub(r"\b(\d+)(?:st|nd|rd|th)\s+rev\.?\s*ed\.?(?=\b|$)", lambda m: f"{m.group(0).split()[0]} Revised Edition", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(\d+)(st|nd|rd|th)\s+ed\.?(?=\W|$)", lambda m: f"{m.group(1)}{m.group(2).lower()} Edition", s, flags=re.IGNORECASE)
+        s = re.sub(r"\brev\.?\s+ed\.?(?=\W|$)", "Revised Edition", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bexp\.?(?=\s|$|,)", "Expanded", s, flags=re.IGNORECASE)
+        s = re.sub(r"\brev\.?(?=\s|$|,)", "Revised", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bed\.?(?=\W|$)", "Edition", s, flags=re.IGNORECASE)
+    else:
+        s = re.sub(r"\b(\d+)\s*(?:[ªº°a]|\.)\s*ed(?:i[cç][aã]o|\.?)(?=\W|$)", r"\1ª Edição", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(\d+)\s+ed(?:i[cç][aã]o|\.?)(?=\W|$)", r"\1ª Edição", s, flags=re.IGNORECASE)
+        s = re.sub(r"\brev\.?(?=\W|$)", "Revista", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bampl\.?(?=\W|$)", "Ampliada", s, flags=re.IGNORECASE)
+        s = re.sub(r"\batual\.?(?=\W|$)", "Atualizada", s, flags=re.IGNORECASE)
+        s = re.sub(r"\baument\.?(?=\W|$)", "Aumentada", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bcorr\.?(?=\W|$)", "Corrigida", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bil(?:ustr)?\.?(?=\W|$)", "Ilustrada", s, flags=re.IGNORECASE)
+        s = re.sub(r"\bed\.?(?=\W|$)", "Edição", s, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", s).strip(" ,;.-–—")
+
+
+def _format_edition_case(ed_text: str) -> str:
+    """Applies clean Title Case to an unabbreviated edition statement while preserving ordinals."""
+    out: List[str] = []
+    for idx, tok in enumerate(ed_text.split()):
+        ord_m = re.fullmatch(r"(\d+)([ªº°]|st|nd|rd|th|e|er|ère)", tok, flags=re.IGNORECASE)
+        if ord_m:
+            num_part, suf_part = ord_m.groups()
+            out.append(f"{num_part}{'ª' if suf_part in ('º', '°') else suf_part.lower()}")
+            continue
+        if re.fullmatch(r"v?\d+(?:\.\d+)+[a-z]?", tok, flags=re.IGNORECASE):
+            out.append(tok)
+            continue
+        low_w = re.sub(r"[^A-Za-zÀ-ÿ]", "", tok).lower()
+        if idx > 0 and low_w in _EDITION_MINOR_WORDS:
+            out.append(tok.lower())
+        elif "-" in tok:
+            out.append("-".join(
+                p.lower() if (i > 0 and p.lower() in _EDITION_MINOR_WORDS) else (p[0].upper() + p[1:].lower() if p else "")
+                for i, p in enumerate(tok.split("-"))
+            ))
+        else:
+            out.append(tok[0].upper() + tok[1:].lower() if tok else "")
+    return capitalize_first_letter(" ".join(out).strip())
+
+
+def normalize_and_format_edition(
+    payload: Optional[Dict[str, Any]],
+    known_author: str = "",
+    known_title: str = "",
+) -> str:
+    """Validates and normalizes edition JSON, enforcing `Edition != Author` and `Edition != Title`."""
+    if not payload or not isinstance(payload, dict) or payload.get("edition_found") is False:
+        return ""
+    raw_cat_ed = str(payload.get("catalog_edition") or "").strip()
+    raw_stmt = str(payload.get("raw_edition_statement") or "").strip()
+    candidate = raw_cat_ed if raw_cat_ed.lower() not in _EDITION_NULL_TOKENS else ""
+    if not candidate and raw_stmt.lower() not in _EDITION_NULL_TOKENS:
+        candidate = raw_stmt
+    if not candidate:
+        return ""
+
+    s = clean_text_for_llm(candidate).strip().strip("\"'«»“”()[]{}")
+    s = re.sub(r"^(?:indica[cç][aã]o\s+de\s+edi[cç][aã]o|edition\s+statement|edi[cç][aã]o|edition)\s*:\s*", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(
+        r"\s*(?:,|;|/|\s[-–—]\s)\s*(?:\d+\s*[ªº°a-z]{0,2}\s*)?(?:reimpress[aã]o|tiragem|printing|impression|reprint)\b.*$",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    ).strip()
+
+    for forbidden in (known_author, known_title):
+        fb = (forbidden or "").strip()
+        if fb:
+            fb_esc = re.escape(fb)
+            s = re.sub(rf"^{fb_esc}\s*(?:~|[:\-–—,;])\s*", "", s, flags=re.IGNORECASE).strip()
+            s = re.sub(rf"\s*(?:~|[:\-–—,;])\s*{fb_esc}$", "", s, flags=re.IGNORECASE).strip()
+
+    if re.fullmatch(r"\d+\s*[ªº°]", s):
+        s = f"{re.sub(r'[º°]', 'ª', s.replace(' ', ''))} Edição"
+    elif re.fullmatch(r"\d+(?:st|nd|rd|th)", s, flags=re.IGNORECASE):
+        s = f"{s.lower()} Edition"
+
+    s = _expand_edition_abbreviations(s).strip(" ()[]\"'.,;:-–—/~")
+    if not s or s.lower() in _EDITION_NULL_TOKENS or re.fullmatch(r"\d{4}", s):
+        return ""
+    if _PURE_VOLUME_OR_REPRINT_REGEX.fullmatch(s) or not _EDITION_SEMANTIC_VALIDATOR_REGEX.search(s):
+        return ""
+    if is_equivalent_to_author(s, known_author) or (known_title and is_equivalent_bibliographic_text(s, known_title)):
+        return ""
+
+    formatted = _format_edition_case(s)
+    if is_equivalent_to_author(formatted, known_author) or (known_title and is_equivalent_bibliographic_text(formatted, known_title)):
+        return ""
+    return formatted
+
+
+def query_edition_for_pdf(
+    active_client: LMStd,
+    pdf_path: str,
+    known_author: str,
+    known_title: str,
+    target_label: str,
+) -> str:
+    """Extracts bibliographic edition evidence from `pdf_path` and queries LM Studio for its Edition."""
+    func_name = f"Edition Mechanism ({target_label})"
+    print_step(func_name, f"Inspecting '{os.path.basename(pdf_path)}' for edition...")
+    doc_data = extract_pdf_edition_data(pdf_path)
+    if not doc_data.get("front_pages") and not doc_data.get("back_pages"):
+        return ""
+    context = _build_edition_llm_context(doc_data, known_author, known_title)
+    user_prompt = (
+        f"{EDITION_EXTRACTION_RULES}\n\n"
+        f"### DOCUMENT BIBLIOGRAPHIC EVIDENCE ({target_label.upper()}) ###\n{context}"
+    )
+    safe_sys = clean_text_for_llm(EDITION_SYSTEM_PROMPT)
+    safe_input = clean_text_for_llm(user_prompt)
+
+    for attempt in range(1, 4):
+        try:
+            response: ChatResponse = active_client.chat(
+                system_prompt=safe_sys,
+                input_data=safe_input,
+                temperature=0.0,
+            )
+            content: Optional[str] = None
+            if "output" in response:
+                for item in response.get("output", []):
+                    if item.get("type") == "message":
+                        content = item.get("content")
+                        break
+            if content:
+                payload = _parse_json_object_from_llm(content)
+                edition = normalize_and_format_edition(payload, known_author, known_title)
+                print_success(func_name, f"Identified edition: '{edition or 'EMPTY'}'")
+                return edition
+            if attempt < 3:
+                time.sleep(attempt)
+        except json.JSONDecodeError as je:
+            print_error(func_name, f"JSON decode error ({je})")
+            return ""
+        except Exception as e:
+            if attempt < 3:
+                time.sleep(attempt * 2)
+            else:
+                print_error(func_name, f"API Error ({e})")
+                raise ConnectionError(f"API Error during edition lookup: {e}")
+    return ""
+
+
+def sanitize_windows_filename_base(base_name: str) -> str:
+    """Sanitizes illegal Windows filename characters while keeping full unabbreviated words."""
+    sanitized = re.sub(r'[\\/*?:"<>|\r\n\t]', "_", base_name)
+    sanitized = re.sub(r"_{2,}", "_", sanitized)
+    sanitized = re.sub(r"\s+", " ", sanitized).strip(" .")
+    if len(sanitized) > 243:
+        clipped = sanitized[:243].rsplit(" ", 1)[0].strip(" ._-~")
+        sanitized = clipped if len(clipped) >= 80 else sanitized[:243].strip(" .")
+    return sanitized
+
+
+def build_base_with_edition(base_name: str, edition: str) -> str:
+    """Appends `(edition)` at the end of `base_name` -> `autor ~ título (edição)`."""
+    clean_ed = sanitize_windows_filename_base(edition).strip("()[] ")
+    if not clean_ed:
+        return base_name
+    suffix = f" ({clean_ed})"
+    if base_name.lower().endswith(suffix.lower()):
+        return base_name
+    max_stem_len = max(60, 240 - len(suffix))
+    stem = base_name
+    if len(stem) > max_stem_len:
+        clipped = stem[:max_stem_len].rsplit(" ", 1)[0].strip(" ._-~")
+        stem = clipped if len(clipped) >= 40 else stem[:max_stem_len].strip(" .")
+    return f"{stem}{suffix}"
+
+
+def get_bracket_unique_path(target_dir: str, base_name: str, ext: str, source_path: str) -> str:
+    """Returns `<target_dir>/<base_name><ext>` if free, else `<base_name> [2]<ext>`, `<base_name> [3]<ext>`, etc."""
+    candidate = os.path.join(target_dir, f"{base_name}{ext}")
+    norm_src = os.path.normcase(os.path.abspath(source_path))
+    if not os.path.exists(candidate) or norm_src == os.path.normcase(os.path.abspath(candidate)):
+        return candidate
+    counter = 2
+    while True:
+        candidate = os.path.join(target_dir, f"{base_name} [{counter}]{ext}")
+        if not os.path.exists(candidate) or norm_src == os.path.normcase(os.path.abspath(candidate)):
+            return candidate
+        counter += 1
+
+
 def move_associated_files(current_dir: str, target_dir: str, orig_base_name: str, final_base_name: str, orig_pdf_name: str) -> None:
     """
     Searches for and moves other files in the directory that share the same old base name.
@@ -718,19 +1255,10 @@ def move_associated_files(current_dir: str, target_dir: str, orig_base_name: str
 
                 f_base_name, f_ext = os.path.splitext(f)
 
-                # Check if this file is an associated file
-                if f_base_name == orig_base_name and f != orig_pdf_name:
+                if f_base_name == orig_base_name and f.lower() != orig_pdf_name.lower():
                     print_step(func_name, f"Found associated file: '{f}'")
-                    new_f_name = f"{final_base_name}{f_ext}"
-                    new_f_path = os.path.join(target_dir, new_f_name)
-
-                    print_step(func_name, f"Checking if target path '{new_f_path}' exists.")
-                    if os.path.exists(new_f_path) and f_path.lower() != new_f_path.lower():
-                        counter = 2
-                        while os.path.exists(new_f_path) and f_path.lower() != new_f_path.lower():
-                            new_f_name = f"{final_base_name} ({counter}){f_ext}"
-                            new_f_path = os.path.join(target_dir, new_f_name)
-                            counter += 1
+                    new_f_path = get_bracket_unique_path(target_dir, final_base_name, f_ext, f_path)
+                    new_f_name = os.path.basename(new_f_path)
 
                     print_step(func_name, f"Attempting to move associated file '{f}' to '{new_f_name}'.")
                     moved = False
@@ -763,43 +1291,92 @@ def move_associated_files(current_dir: str, target_dir: str, orig_base_name: str
         print_error(func_name, f"Error during associated files moving process: {e}")
 
 
-def move_file_and_related(file_path: str, target_dir: str, current_dir: str) -> bool:
-    """Moves the PDF file and any related files sharing the exact same base name."""
-    func_name = "Move Files and Sidecars"
-    print_step(func_name, f"Preparing to move files to: {target_dir}")
-
-    target_path = os.path.join(target_dir, file_path)
-    base_name, ext = os.path.splitext(file_path)
-
-    # Collision avoidance for main file
-    if os.path.exists(target_path):
-        counter = 2
-        while True:
-            new_file_name = f"{base_name} ({counter}){ext}"
-            new_target_path = os.path.join(target_dir, new_file_name)
-            if not os.path.exists(new_target_path):
-                target_path = new_target_path
-                break
-            counter += 1
-
-    src_main = os.path.join(current_dir, file_path)
-    last_err = None
+def _move_with_retries(src: str, dst: str) -> Tuple[bool, Optional[Exception]]:
+    """Moves `src` to `dst` with up to 3 attempts for transient Windows file locks."""
+    last_err: Optional[Exception] = None
     for attempt in range(1, 4):
         try:
-            shutil.move(src_main, target_path)
-            print_success(func_name, f"Moved main PDF to: {target_path}")
-
-            orig_base_name = os.path.splitext(file_path)[0]
-            final_base_name = os.path.splitext(os.path.basename(target_path))[0]
-
-            # Move related files
-            move_associated_files(current_dir, target_dir, orig_base_name, final_base_name, file_path)
-
-            return True
+            shutil.move(src, dst)
+            return True, None
         except Exception as e:
             last_err = e
             if attempt < 3:
                 time.sleep(0.4 * attempt)
+    return False, last_err
+
+
+def move_file_and_related(file_path: str, target_dir: str, current_dir: str, client: Optional[LMStd] = None) -> bool:
+    """
+    Moves the PDF file and any related files sharing the exact same base name.
+    When a file with the same name already exists in `target_dir`:
+      1. Queries LLM for the edition of the incoming PDF (`src_main`).
+      2. Only if `EMPTY`, inspects the existing PDF in `target_dir` for its edition.
+      3. Appends `(<Edition>)` to whichever file has edition metadata, and resolves
+         any remaining collisions with incremental square-bracket counters (` [2]`, ` [3]`).
+    """
+    func_name = "Move Files and Sidecars"
+    print_step(func_name, f"Preparing to move files to: {target_dir}")
+
+    src_main = file_path if os.path.isabs(file_path) else os.path.join(current_dir, file_path)
+    file_name = os.path.basename(src_main)
+    base_name, ext = os.path.splitext(file_name)
+    primary_target_path = os.path.join(target_dir, file_name)
+    norm_src = os.path.normcase(os.path.abspath(src_main))
+
+    if not os.path.exists(primary_target_path) or norm_src == os.path.normcase(os.path.abspath(primary_target_path)):
+        target_path = primary_target_path
+    else:
+        log_message(
+            f"[{file_name}] -> Destination already has '{file_name}'. Querying LLM for edition of incoming file..."
+        )
+        active_client = client if client is not None else init_lmstd_client()
+        known_author, known_title = parse_author_and_title_from_stem(base_name)
+
+        incoming_edition = ""
+        if active_client is not None:
+            incoming_edition = query_edition_for_pdf(
+                active_client, src_main, known_author, known_title, "incoming file"
+            )
+
+        if incoming_edition:
+            ed_base = build_base_with_edition(base_name, incoming_edition)
+            target_path = get_bracket_unique_path(target_dir, ed_base, ext, src_main)
+        else:
+            log_message(
+                f"[{file_name}] -> Incoming file edition is EMPTY. Querying LLM for edition of existing file in destination..."
+            )
+            existing_edition = ""
+            if active_client is not None:
+                existing_edition = query_edition_for_pdf(
+                    active_client, primary_target_path, known_author, known_title, "existing file in destination"
+                )
+
+            if existing_edition:
+                existing_ed_base = build_base_with_edition(base_name, existing_edition)
+                renamed_existing_path = get_bracket_unique_path(target_dir, existing_ed_base, ext, primary_target_path)
+                renamed_existing_name = os.path.basename(renamed_existing_path)
+                renamed_existing_stem = os.path.splitext(renamed_existing_name)[0]
+
+                log_message(f"Renaming existing file '{file_name}' -> '{renamed_existing_name}'")
+                moved_existing, existing_err = _move_with_retries(primary_target_path, renamed_existing_path)
+                if moved_existing:
+                    move_associated_files(
+                        target_dir, target_dir, base_name, renamed_existing_stem, renamed_existing_name
+                    )
+                    target_path = get_bracket_unique_path(target_dir, base_name, ext, src_main)
+                else:
+                    print_error(func_name, f"Could not rename existing file ({existing_err}); using bracket counter.")
+                    target_path = get_bracket_unique_path(target_dir, base_name, ext, src_main)
+            else:
+                target_path = get_bracket_unique_path(target_dir, base_name, ext, src_main)
+
+    moved, last_err = _move_with_retries(src_main, target_path)
+    if moved:
+        print_success(func_name, f"Moved main PDF to: {target_path}")
+        final_base_name = os.path.splitext(os.path.basename(target_path))[0]
+        move_associated_files(current_dir, target_dir, base_name, final_base_name, os.path.basename(target_path))
+        return True
+
     print_error(func_name, f"Error moving main file {file_path}: {last_err}")
     return False
 
@@ -917,7 +1494,7 @@ def main() -> int:
                                 if target_dir:
                                     # 4. File Moving
                                     success = move_file_and_related(
-                                        file, target_dir, current_dir)
+                                        file, target_dir, current_dir, client=client)
                                     if success:
                                         cycle_success += 1
                                         file_success = 1
